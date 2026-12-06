@@ -2,6 +2,10 @@
 
 > **Full-Stack Campus Portal** built with **Python, Flask, SQLite, HTML5, CSS3, and Bootstrap 5** — enabling students and staff to securely report, search, match, verify, and reclaim misplaced campus items.
 
+- **Live Deployed App (Persistent SQLite on PythonAnywhere):** https://mayank10.pythonanywhere.com/
+- **Health Endpoint:** https://mayank10.pythonanywhere.com/api/health
+- **GitHub Repository:** https://github.com/mayankkumar678901-hub/smart-campus-lost-and-found
+
 ---
 
 ## Project Overview
@@ -12,7 +16,7 @@ Campus lost-and-found workflows often rely on scattered WhatsApp messages or phy
 
 - **Full-Stack Campus Web Portal:** Secure session authentication (`Student`, `Staff`, and `Campus Security Admin` roles), PBKDF2/scrypt password hashing, per-session CSRF token validation, and magic-byte verified image uploads.
 - **Smart Matching Backend Algorithm:** Queries SQLite candidate records by **category**, **date range**, and **campus location**, and automatically ranks closest keyword and contextual matches at the top using weighted scoring (`0–100%`).
-- **Relational SQLite Schema & REST Endpoints:** 7 normalized SQLite tables with foreign-key enforcement (`PRAGMA foreign_keys = ON`) and dedicated REST endpoints (`/api/items`, `/api/items/<id>/matches`, `/api/items/<id>/status`, `/api/claims`, `/api/claims/<id>/verify`, `/api/stats`) alongside a responsive Bootstrap 5 + CSS3 UI.
+- **Relational SQLite Schema & REST Endpoints:** 8 normalized SQLite tables with foreign-key enforcement (`PRAGMA foreign_keys = ON`) and dedicated REST endpoints (`/api/campuses`, `/api/items`, `/api/items/<id>/matches`, `/api/items/<id>/status`, `/api/claims`, `/api/claims/<id>/verify`, `/api/stats`) alongside a responsive Bootstrap 5 + CSS3 UI.
 
 ---
 
