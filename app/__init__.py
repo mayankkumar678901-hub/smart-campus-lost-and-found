@@ -1,11 +1,12 @@
 import os
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, session
 
 from app.auth import get_csrf_token, get_current_user, is_privileged
 from app.config import CONFIG_MAP
 from app.db import close_db, get_db, init_db
 from app.routes.api import api_bp
 from app.routes.web import web_bp
+from app.services.campus_service import list_campuses, resolve_active_campus
 
 STATUS_META = {
     "open": {"label": "Open", "badge": "primary", "icon": "bi-broadcast"},
@@ -35,21 +36,36 @@ def create_app(config_name: str = None, test_config: dict = None) -> Flask:
 
     @app.context_processor
     def inject_globals():
+        db = get_db()
         user = get_current_user()
         unread_count = 0
         if user:
-            row = get_db().execute(
+            row = db.execute(
                 "SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_read = 0",
                 (user["id"],),
             ).fetchone()
             unread_count = row["cnt"] if row else 0
+
+        active_campus = resolve_active_campus(
+            db,
+            user=user,
+            session_campus_id=session.get("active_campus_id"),
+        )
+        all_campuses = list_campuses(db)
+
         return {
             "current_user": user,
             "is_privileged_user": is_privileged(user),
             "csrf_token": get_csrf_token,
             "unread_notifications": unread_count,
-            "campus_name": app.config["CAMPUS_NAME"],
-            "campus_short": app.config["CAMPUS_SHORT"],
+            "active_campus": active_campus,
+            "all_campuses": all_campuses,
+            "campus_name": active_campus["name"] if active_campus else app.config["CAMPUS_NAME"],
+            "campus_short": (
+                f"{active_campus['short_code']} Campus Portal"
+                if active_campus
+                else app.config["CAMPUS_SHORT"]
+            ),
             "status_meta": STATUS_META,
         }
 

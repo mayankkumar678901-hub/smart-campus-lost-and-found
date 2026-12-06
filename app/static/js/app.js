@@ -82,6 +82,68 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+  // 5. Dynamic Campus Lookup & Mode Toggle on /register
+  const campusSelect = document.getElementById("registerCampusSelect");
+  const campusPreview = document.getElementById("campusLivePreview");
+  const modeExistingRadio = document.getElementById("campusModeExisting");
+  const modeNewRadio = document.getElementById("campusModeNew");
+  const existingPanel = document.getElementById("existingCampusPanel");
+  const newPanel = document.getElementById("newCampusPanel");
+  const newCampusNameInput = document.getElementById("newCampusNameInput");
+
+  async function loadCampusPreview(campusId) {
+    if (!campusPreview || !campusId) return;
+    campusPreview.innerHTML = '<div class="small text-muted">Loading campus details...</div>';
+    try {
+      const resp = await fetch(`/api/campuses/${campusId}`);
+      const data = await resp.json();
+      const c = data.campus;
+      if (!c) return;
+      const locBadges = (c.locations || [])
+        .slice(0, 6)
+        .map((l) => `<span class="badge bg-white text-dark border me-1 mb-1">${escapeHtml(l.name)}</span>`)
+        .join("");
+      const moreCount = Math.max(0, (c.locations || []).length - 6);
+
+      campusPreview.innerHTML = `
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <div>
+            <span class="badge bg-primary me-1">${escapeHtml(c.short_code)}</span>
+            <strong class="small">${escapeHtml(c.name)}</strong>
+            <div class="small text-muted">${escapeHtml(c.city)}${c.state ? ", " + escapeHtml(c.state) : ""} &bull; ${escapeHtml(c.campus_type)}</div>
+          </div>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">${c.stats?.total_items ?? 0} reports</span>
+        </div>
+        <div class="small text-secondary mb-2">
+          <div><i class="bi bi-shield-check text-primary me-1"></i><strong>Security Desk:</strong> ${escapeHtml(c.security_desk_location)}</div>
+          ${c.helpdesk_phone || c.helpdesk_email ? `<div><i class="bi bi-telephone text-primary me-1"></i>${escapeHtml(c.helpdesk_phone)} ${c.helpdesk_email ? "&bull; " + escapeHtml(c.helpdesk_email) : ""}</div>` : ""}
+        </div>
+        <div>${locBadges}${moreCount > 0 ? `<span class="badge bg-light text-muted border">+${moreCount} more</span>` : ""}</div>
+      `;
+    } catch (err) {
+      campusPreview.innerHTML = '<div class="small text-danger">Unable to load campus details.</div>';
+    }
+  }
+
+  function syncCampusMode() {
+    if (!modeExistingRadio || !modeNewRadio) return;
+    const isNew = modeNewRadio.checked;
+    if (existingPanel) existingPanel.classList.toggle("d-none", isNew);
+    if (newPanel) newPanel.classList.toggle("d-none", !isNew);
+    if (campusSelect) campusSelect.required = !isNew;
+    if (newCampusNameInput) newCampusNameInput.required = isNew;
+  }
+
+  if (campusSelect) {
+    campusSelect.addEventListener("change", () => loadCampusPreview(campusSelect.value));
+    if (campusSelect.value) loadCampusPreview(campusSelect.value);
+  }
+  if (modeExistingRadio && modeNewRadio) {
+    modeExistingRadio.addEventListener("change", syncCampusMode);
+    modeNewRadio.addEventListener("change", syncCampusMode);
+    syncCampusMode();
+  }
 });
 
 function escapeHtml(text) {

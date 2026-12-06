@@ -11,7 +11,6 @@
 </nav>
 
 <div class="row g-4">
-  <!-- Left Column: Item Details & Timeline -->
   <div class="col-lg-7">
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
       <div class="item-thumb" style="height: 250px;">
@@ -30,11 +29,17 @@
 
       <div class="p-4">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-          <span class="badge bg-light text-dark border fw-semibold">{{ item.reference_code }}</span>
+          <div>
+            <span class="badge bg-light text-dark border fw-semibold me-1">{{ item.reference_code }}</span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ item.institution_code }}</span>
+          </div>
           <span class="small text-muted">Logged {{ item.created_at[:10] }} by {{ item.reporter_name }} ({{ item.reporter_role|capitalize }})</span>
         </div>
 
-        <h2 class="fw-bold mb-3">{{ item.title }}</h2>
+        <h2 class="fw-bold mb-2">{{ item.title }}</h2>
+        <div class="small text-muted mb-3">
+          <i class="bi bi-building me-1"></i>{{ item.institution_name }}{% if item.institution_city %} ({{ item.institution_city }}){% endif %}
+        </div>
         <p class="text-secondary mb-4">{{ item.description }}</p>
 
         <div class="row g-3 bg-light rounded-3 p-3 mb-3">
@@ -62,6 +67,13 @@
           <div class="col-sm-4">
             <div class="small text-muted">Color</div>
             <div class="fw-semibold">{{ item.color or 'Not specified' }}</div>
+          </div>
+          <div class="col-12 border-top pt-2">
+            <div class="small text-muted">
+              <i class="bi bi-shield-check text-primary me-1"></i>
+              <strong>Campus Handover Desk:</strong> {{ item.security_desk_location }}
+              {% if item.helpdesk_phone %} &bull; {{ item.helpdesk_phone }}{% endif %}
+            </div>
           </div>
         </div>
 
@@ -100,7 +112,6 @@
       </div>
     </div>
 
-    <!-- Status Tracking Timeline -->
     <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
       <h5 class="fw-bold mb-3"><i class="bi bi-clock-history me-2 text-primary"></i>Status Tracking Audit Timeline</h5>
       <div class="timeline">
@@ -121,15 +132,14 @@
     </div>
   </div>
 
-  <!-- Right Column: Smart Matching Engine & Claims -->
   <div class="col-lg-5">
     <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h5 class="fw-bold mb-0"><i class="bi bi-stars text-primary me-2"></i>Smart Matches</h5>
-        <span class="badge bg-primary-subtle text-primary">Opposite Type Ranked</span>
+        <span class="badge bg-primary-subtle text-primary">{{ item.institution_code }} Ranked</span>
       </div>
       <p class="small text-muted mb-3">
-        Automatically querying opposite-type records by category, date window, and location, ranking closest keyword matches on top.
+        Automatically querying opposite-type records at <strong>{{ item.institution_short or item.institution_code }}</strong> by category, date window, and location.
       </p>
 
       <div class="row g-2 mb-3">
@@ -204,7 +214,6 @@
       </div>
     </div>
 
-    <!-- Claim Submission & Verification Card -->
     <div class="card border-0 shadow-sm rounded-4 p-4">
       <h5 class="fw-bold mb-3"><i class="bi bi-patch-check text-success me-2"></i>Reclaim &amp; Verification</h5>
 

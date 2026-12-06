@@ -5,7 +5,7 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <div>
     <h2 class="fw-bold mb-1">Search &amp; Smart Filter</h2>
-    <p class="text-muted small mb-0">Filter SQLite campus records by category, date range, and location—closest keyword matches rank first.</p>
+    <p class="text-muted small mb-0">Filter SQLite campus records by campus, category, date range, and location—closest keyword matches rank first.</p>
   </div>
   <a href="{{ url_for('web.report_item') }}" class="btn btn-primary">
     <i class="bi bi-plus-circle me-1"></i>Report Lost / Found
@@ -14,9 +14,18 @@
 
 <div class="card border-0 shadow-sm rounded-4 p-3 p-md-4 mb-4">
   <form method="GET" action="{{ url_for('web.search') }}" class="row g-3">
-    <div class="col-md-4">
+    <div class="col-md-3">
       <label class="form-label small fw-semibold">Keywords or Reference Code</label>
       <input type="text" name="q" class="form-control" value="{{ filters.q }}" placeholder="e.g. Dell charger, Casio, LF-2026-0001" />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Campus</label>
+      <select name="institution_id" class="form-select">
+        <option value="all" {% if filters.institution_id == 'all' %}selected{% endif %}>All Campuses</option>
+        {% for cmp in all_campuses %}
+          <option value="{{ cmp.id }}" {% if filters.institution_id == cmp.id %}selected{% endif %}>{{ cmp.short_code }} &mdash; {{ cmp.name }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="col-6 col-md-2">
       <label class="form-label small fw-semibold">Report Type</label>
@@ -26,7 +35,7 @@
         <option value="found" {% if filters.type == 'found' %}selected{% endif %}>Found</option>
       </select>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-2">
       <label class="form-label small fw-semibold">Category</label>
       <select name="category_id" class="form-select">
         <option value="">All Categories</option>
@@ -35,12 +44,14 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-3">
-      <label class="form-label small fw-semibold">Campus Location</label>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Location</label>
       <select name="location_id" class="form-select">
         <option value="">All Locations</option>
         {% for loc in locations %}
-          <option value="{{ loc.id }}" {% if filters.location_id == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+          <option value="{{ loc.id }}" {% if filters.location_id == loc.id %}selected{% endif %}>
+            {% if loc.campus_code %}[{{ loc.campus_code }}] {% endif %}{{ loc.name }}
+          </option>
         {% endfor %}
       </select>
     </div>
@@ -104,7 +115,7 @@
       </div>
       <div class="p-3 d-flex flex-column flex-grow-1">
         <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="small text-muted fw-semibold">{{ item.reference_code }}</span>
+          <span class="small text-muted fw-semibold">{{ item.reference_code }} &bull; {{ item.institution_code }}</span>
           {% if item.relevance_score is defined %}
             <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
               {{ item.relevance_score }}% match
@@ -136,9 +147,9 @@
     <div class="card border-0 shadow-sm rounded-4 p-5 text-center">
       <i class="bi bi-search fs-1 text-muted mb-2"></i>
       <h5 class="fw-bold">No items matched those filters</h5>
-      <p class="text-muted small mb-3">Try broadening your date range, clearing the location filter, or using fewer keywords.</p>
+      <p class="text-muted small mb-3">Try switching to All Campuses, broadening your date range, or clearing location filters.</p>
       <div>
-        <a href="{{ url_for('web.search') }}" class="btn btn-outline-primary btn-sm">Clear Filters</a>
+        <a href="{{ url_for('web.search', institution_id='all') }}" class="btn btn-outline-primary btn-sm">Browse All Campuses</a>
       </div>
     </div>
   </div>

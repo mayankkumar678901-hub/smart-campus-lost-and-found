@@ -74,8 +74,9 @@ def create_item(
     image_file: Optional[FileStorage] = None,
 ) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]], Optional[str]]:
     """
-    Validate and insert a lost or found item record, record its initial status history,
-    run the smart matching algorithm, and notify owners of high-confidence matches.
+    Validate and insert a lost or found item record tied to its campus,
+    record its initial status history, run the smart matching algorithm,
+    and notify owners of high-confidence matches.
     """
     report_type = (data.get("report_type") or "").strip().lower()
     title = (data.get("title") or "").strip()
@@ -106,9 +107,18 @@ def create_item(
         return None, [], "Incident date must be in YYYY-MM-DD format."
 
     cat_exists = db.execute("SELECT id FROM categories WHERE id = ?", (category_id,)).fetchone()
-    loc_exists = db.execute("SELECT id FROM locations WHERE id = ?", (location_id,)).fetchone()
-    if not cat_exists or not loc_exists:
+    loc_row = db.execute("SELECT id, campus_id FROM locations WHERE id = ?", (location_id,)).fetchone()
+    if not cat_exists or not loc_row:
         return None, [], "Selected category or location does not exist."
+
+    institution_id = data.get("institution_id")
+    if institution_id:
+        try:
+            institution_id = int(institution_id)
+        except (TypeError, ValueError):
+            institution_id = loc_row["campus_id"]
+    else:
+        institution_id = loc_row["campus_id"]
 
     image_path, img_err = save_item_image(image_file)
     if img_err:
@@ -118,14 +128,15 @@ def create_item(
     cur = db.execute(
         """
         INSERT INTO items (
-            reference_code, user_id, report_type, title, description,
+            reference_code, user_id, institution_id, report_type, title, description,
             category_id, location_id, location_detail, incident_date,
             color, brand_or_model, secret_clue, image_path, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
         """,
         (
             ref_code,
             user_id,
+            institution_id,
             report_type,
             title,
             description,
@@ -151,7 +162,6 @@ def create_item(
 
     matches = find_smart_matches(db, item_id=item_id, min_score=45.0, limit=5)
 
-    # Notify high-confidence opposite reporters (score >= 65)
     for match in matches:
         if match["match_score"] >= 65.0 and match["user_id"] != user_id:
             db.execute(
@@ -178,6 +188,7 @@ def search_items(
     report_type: Optional[str] = None,
     category_id: Optional[int] = None,
     location_id: Optional[int] = None,
+    institution_id: Optional[int] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     status: Optional[str] = None,
@@ -186,25 +197,30 @@ def search_items(
     offset: int = 0,
 ) -> Tuple[List[Dict[str, Any]], int]:
     """
-    Query items from SQLite filtered by report type, category, date range, location,
-    and status. When keywords are supplied, ranks closest keyword matches at the top.
+    Query items from SQLite filtered by campus, report type, category, date range,
+    location, and status. Ranks closest keyword matches at the top when q is provided.
     """
     sql = """
-        SELECT i.id, i.reference_code, i.user_id, i.report_type, i.title, i.description,
-               i.category_id, i.location_id, i.location_detail, i.incident_date,
-               i.color, i.brand_or_model, i.image_path, i.status, i.matched_item_id,
-               i.created_at, i.updated_at,
+        SELECT i.id, i.reference_code, i.user_id, i.institution_id, i.report_type,
+               i.title, i.description, i.category_id, i.location_id, i.location_detail,
+               i.incident_date, i.color, i.brand_or_model, i.image_path, i.status,
+               i.matched_item_id, i.created_at, i.updated_at,
                c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
                l.name AS location_name, l.zone AS location_zone, l.building_code AS location_code,
+               ca.name AS institution_name, ca.short_code AS institution_code,
                u.full_name AS reporter_name, u.role AS reporter_role
         FROM items i
         JOIN categories c ON c.id = i.category_id
         JOIN locations l ON l.id = i.location_id
+        JOIN campuses ca ON ca.id = i.institution_id
         JOIN users u ON u.id = i.user_id
         WHERE 1 = 1
     """
     params: List[Any] = []
 
+    if institution_id:
+        sql += " AND i.institution_id = ?"
+        params.append(institution_id)
     if report_type in VALID_REPORT_TYPES:
         sql += " AND i.report_type = ?"
         params.append(report_type)
@@ -250,16 +266,20 @@ def get_item_detail(
     item_id: int,
     viewer: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Fetch full item metadata, status audit timeline, and redaction-aware verification prompt."""
+    """Fetch full item metadata, campus info, status audit timeline, and redaction-aware clue."""
     row = db.execute(
         """
         SELECT i.*,
                c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
                l.name AS location_name, l.zone AS location_zone, l.building_code AS location_code,
+               ca.name AS institution_name, ca.short_code AS institution_code,
+               ca.city AS institution_city, ca.security_desk_location,
+               ca.helpdesk_email, ca.helpdesk_phone,
                u.full_name AS reporter_name, u.role AS reporter_role, u.department AS reporter_department
         FROM items i
         JOIN categories c ON c.id = i.category_id
         JOIN locations l ON l.id = i.location_id
+        JOIN campuses ca ON ca.id = i.institution_id
         JOIN users u ON u.id = i.user_id
         WHERE i.id = ?
         """,
@@ -341,10 +361,13 @@ def update_item_status(
     return get_item_detail(db, item_id, viewer=actor), None
 
 
-def get_portal_stats(db: sqlite3.Connection) -> Dict[str, Any]:
-    """Compute live portal metrics and category counts for dashboard and REST /api/stats."""
+def get_portal_stats(db: sqlite3.Connection, institution_id: Optional[int] = None) -> Dict[str, Any]:
+    """Compute live portal metrics scoped to a campus (or all campuses when None)."""
+    where_clause = "WHERE institution_id = ?" if institution_id else ""
+    params: Tuple[Any, ...] = (institution_id,) if institution_id else ()
+
     summary = db.execute(
-        """
+        f"""
         SELECT
             COUNT(*) AS total_items,
             SUM(CASE WHEN report_type = 'lost' THEN 1 ELSE 0 END) AS lost_count,
@@ -353,28 +376,54 @@ def get_portal_stats(db: sqlite3.Connection) -> Dict[str, Any]:
             SUM(CASE WHEN status = 'claim_pending' THEN 1 ELSE 0 END) AS claim_pending_count,
             SUM(CASE WHEN status IN ('verified', 'reclaimed') THEN 1 ELSE 0 END) AS resolved_count
         FROM items
-        """
+        {where_clause}
+        """,
+        params,
     ).fetchone()
 
-    pending_claims = db.execute(
-        "SELECT COUNT(*) AS cnt FROM claims WHERE status = 'pending'"
-    ).fetchone()["cnt"]
+    if institution_id:
+        pending_claims = db.execute(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM claims c
+            JOIN items i ON i.id = c.item_id
+            WHERE c.status = 'pending' AND i.institution_id = ?
+            """,
+            (institution_id,),
+        ).fetchone()["cnt"]
+    else:
+        pending_claims = db.execute(
+            "SELECT COUNT(*) AS cnt FROM claims WHERE status = 'pending'"
+        ).fetchone()["cnt"]
 
     total = summary["total_items"] or 0
     resolved = summary["resolved_count"] or 0
     recovery_rate = round((resolved / total) * 100, 1) if total > 0 else 0.0
 
-    by_category = db.execute(
-        """
-        SELECT c.id, c.name, c.slug, c.icon, COUNT(i.id) AS item_count
-        FROM categories c
-        LEFT JOIN items i ON i.category_id = c.id
-        GROUP BY c.id
-        ORDER BY item_count DESC, c.name ASC
-        """
-    ).fetchall()
+    if institution_id:
+        by_category = db.execute(
+            """
+            SELECT c.id, c.name, c.slug, c.icon, COUNT(i.id) AS item_count
+            FROM categories c
+            LEFT JOIN items i ON i.category_id = c.id AND i.institution_id = ?
+            GROUP BY c.id
+            ORDER BY item_count DESC, c.name ASC
+            """,
+            (institution_id,),
+        ).fetchall()
+    else:
+        by_category = db.execute(
+            """
+            SELECT c.id, c.name, c.slug, c.icon, COUNT(i.id) AS item_count
+            FROM categories c
+            LEFT JOIN items i ON i.category_id = c.id
+            GROUP BY c.id
+            ORDER BY item_count DESC, c.name ASC
+            """
+        ).fetchall()
 
     return {
+        "institution_id": institution_id,
         "total_items": total,
         "lost_count": summary["lost_count"] or 0,
         "found_count": summary["found_count"] or 0,

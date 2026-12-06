@@ -32,7 +32,7 @@ def validate_csrf_token() -> bool:
 
 
 def get_current_user() -> Optional[Dict[str, Any]]:
-    """Return the authenticated user dict for the current request, or None."""
+    """Return the authenticated user dict (with campus details) for the current request, or None."""
     if hasattr(g, "current_user"):
         return g.current_user
 
@@ -43,9 +43,14 @@ def get_current_user() -> Optional[Dict[str, Any]]:
 
     row = get_db().execute(
         """
-        SELECT id, full_name, email, campus_id, role, department, phone, created_at
-        FROM users
-        WHERE id = ?
+        SELECT u.id, u.full_name, u.email, u.campus_id, u.institution_id,
+               u.role, u.department, u.phone, u.created_at,
+               c.name AS institution_name, c.short_code AS institution_code,
+               c.city AS institution_city, c.state AS institution_state,
+               c.security_desk_location, c.helpdesk_email, c.helpdesk_phone
+        FROM users u
+        LEFT JOIN campuses c ON c.id = u.institution_id
+        WHERE u.id = ?
         """,
         (user_id,),
     ).fetchone()
@@ -107,8 +112,9 @@ def register_user(
     role: str = "student",
     department: str = "",
     phone: str = "",
+    institution_id: Optional[int] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-    """Validate and create a new Student or Staff user account."""
+    """Validate and create a new Student or Staff user account linked to their campus."""
     full_name = (full_name or "").strip()
     email = (email or "").strip().lower()
     campus_id = (campus_id or "").strip().upper()
@@ -128,6 +134,14 @@ def register_user(
         role = "student"
 
     db = get_db()
+    if institution_id is None:
+        default_row = db.execute("SELECT id FROM campuses ORDER BY id ASC LIMIT 1").fetchone()
+        institution_id = default_row["id"] if default_row else None
+    else:
+        exists_campus = db.execute("SELECT id FROM campuses WHERE id = ?", (institution_id,)).fetchone()
+        if not exists_campus:
+            return None, "Selected campus / institution does not exist."
+
     existing = db.execute(
         "SELECT id FROM users WHERE email = ? OR campus_id = ?",
         (email, campus_id),
@@ -137,14 +151,21 @@ def register_user(
 
     cur = db.execute(
         """
-        INSERT INTO users (full_name, email, campus_id, role, department, phone, password_hash)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (full_name, email, campus_id, institution_id, role, department, phone, password_hash)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (full_name, email, campus_id, role, department, phone, generate_password_hash(password)),
+        (full_name, email, campus_id, institution_id, role, department, phone, generate_password_hash(password)),
     )
     db.commit()
     user_row = db.execute(
-        "SELECT id, full_name, email, campus_id, role, department, phone, created_at FROM users WHERE id = ?",
+        """
+        SELECT u.id, u.full_name, u.email, u.campus_id, u.institution_id,
+               u.role, u.department, u.phone, u.created_at,
+               c.name AS institution_name, c.short_code AS institution_code
+        FROM users u
+        LEFT JOIN campuses c ON c.id = u.institution_id
+        WHERE u.id = ?
+        """,
         (cur.lastrowid,),
     ).fetchone()
     return dict(user_row), None
@@ -159,8 +180,10 @@ def authenticate_user(identifier: str, password: str) -> Optional[Dict[str, Any]
     db = get_db()
     row = db.execute(
         """
-        SELECT * FROM users
-        WHERE lower(email) = lower(?) OR upper(campus_id) = upper(?)
+        SELECT u.*, c.name AS institution_name, c.short_code AS institution_code
+        FROM users u
+        LEFT JOIN campuses c ON c.id = u.institution_id
+        WHERE lower(u.email) = lower(?) OR upper(u.campus_id) = upper(?)
         """,
         (identifier, identifier),
     ).fetchone()

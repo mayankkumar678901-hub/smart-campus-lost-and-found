@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="csrf-token" content="{{ csrf_token() }}" />
-  <title>{% block title %}{{ campus_name }}{% endblock %}</title>
+  <title>{% block title %}{{ campus_name }} | Lost &amp; Found{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -45,6 +45,11 @@
             </a>
           </li>
           <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'web.campuses' %}active fw-semibold{% endif %}" href="{{ url_for('web.campuses') }}">
+              <i class="bi bi-building me-1"></i>Campuses
+            </a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link {% if request.endpoint == 'web.api_docs' %}active fw-semibold{% endif %}" href="{{ url_for('web.api_docs') }}">
               <i class="bi bi-braces me-1"></i>REST API
             </a>
@@ -58,7 +63,39 @@
           {% endif %}
         </ul>
 
-        <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0">
+        <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0 flex-wrap">
+          <!-- Active Campus Switcher -->
+          <div class="dropdown">
+            <button class="btn btn-outline-info btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" title="Switch or Add Your Campus">
+              <i class="bi bi-geo-alt-fill me-1"></i>{{ active_campus.short_code if active_campus else 'Select Campus' }}
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow" style="min-width: 280px;">
+              <li class="px-3 py-2 border-bottom">
+                <div class="small fw-bold text-primary">Switch Active Campus</div>
+                <div class="text-muted" style="font-size: 0.74rem;">Portal feeds, buildings &amp; helpdesk adapt to your campus</div>
+              </li>
+              {% for cmp in all_campuses[:8] %}
+              <li>
+                <form method="POST" action="{{ url_for('web.select_campus') }}">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                  <input type="hidden" name="institution_id" value="{{ cmp.id }}" />
+                  <input type="hidden" name="next" value="{{ request.path }}" />
+                  <button type="submit" class="dropdown-item d-flex justify-content-between align-items-center {% if active_campus and cmp.id == active_campus.id %}active{% endif %}">
+                    <span class="text-truncate me-2">{{ cmp.name }}</span>
+                    <span class="badge {% if active_campus and cmp.id == active_campus.id %}bg-light text-dark{% else %}bg-secondary{% endif %}">{{ cmp.short_code }}</span>
+                  </button>
+                </form>
+              </li>
+              {% endfor %}
+              <li><hr class="dropdown-divider" /></li>
+              <li>
+                <a class="dropdown-item fw-semibold text-primary" href="{{ url_for('web.campuses') }}">
+                  <i class="bi bi-plus-circle me-1"></i>Find or Add Your Campus
+                </a>
+              </li>
+            </ul>
+          </div>
+
           {% if current_user %}
             <a href="{{ url_for('web.dashboard') }}" class="btn btn-outline-light btn-sm position-relative">
               <i class="bi bi-grid-1x2 me-1"></i>Dashboard
@@ -76,11 +113,12 @@
               <ul class="dropdown-menu dropdown-menu-end shadow">
                 <li class="px-3 py-2 border-bottom">
                   <div class="fw-semibold small">{{ current_user.full_name }}</div>
-                  <div class="text-muted" style="font-size: 0.75rem;">{{ current_user.campus_id }} &bull; {{ current_user.role|capitalize }}</div>
+                  <div class="text-muted" style="font-size: 0.75rem;">{{ current_user.campus_id }} &bull; {{ current_user.institution_code or 'Campus' }}</div>
                 </li>
                 <li><a class="dropdown-item" href="{{ url_for('web.dashboard') }}"><i class="bi bi-speedometer2 me-2"></i>My Dashboard</a></li>
                 <li><a class="dropdown-item" href="{{ url_for('web.report_item', type='lost') }}"><i class="bi bi-exclamation-circle me-2 text-danger"></i>Report Lost Item</a></li>
                 <li><a class="dropdown-item" href="{{ url_for('web.report_item', type='found') }}"><i class="bi bi-check2-circle me-2 text-success"></i>Report Found Item</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('web.campuses') }}"><i class="bi bi-building me-2 text-info"></i>Campus Directory &amp; Setup</a></li>
                 {% if is_privileged_user %}
                 <li><a class="dropdown-item" href="{{ url_for('web.verification_desk') }}"><i class="bi bi-shield-lock me-2 text-primary"></i>Security Desk</a></li>
                 {% endif %}
@@ -127,11 +165,14 @@
             <i class="bi bi-compass me-1 text-primary"></i>Smart Campus Lost &amp; Found Platform
           </h6>
           <p class="small mb-0 text-white-50">
-            Full-stack campus recovery portal built with Python, Flask, SQLite, HTML5, CSS3 &amp; Bootstrap 5.
-            Developed by <strong class="text-white">Mayank Kumar</strong> (B.Tech CSE-AI, GCET Greater Noida).
+            Multi-campus recovery portal built with Python, Flask, SQLite, HTML5, CSS3 &amp; Bootstrap 5.
+            {% if active_campus %}
+              Active Campus: <strong class="text-white">{{ active_campus.name }} ({{ active_campus.short_code }})</strong>.
+            {% endif %}
           </p>
         </div>
         <div class="col-md-5 text-md-end small">
+          <a href="{{ url_for('web.campuses') }}" class="me-3">Campuses</a>
           <a href="{{ url_for('web.search') }}" class="me-3">Search Items</a>
           <a href="{{ url_for('web.api_docs') }}" class="me-3">REST API Docs</a>
           <a href="https://github.com/mayankkumar678901-hub" target="_blank" rel="noopener">

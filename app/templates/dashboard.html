@@ -16,6 +16,62 @@
   </div>
 </div>
 
+<!-- Student / Staff Affiliated Campus Details Card -->
+{% if user_campus %}
+<div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+  <div class="row g-3 align-items-center">
+    <div class="col-lg-7">
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <span class="badge bg-primary">{{ user_campus.short_code }}</span>
+        <h5 class="fw-bold mb-0">{{ user_campus.name }}</h5>
+      </div>
+      <div class="small text-muted mb-2">
+        {{ user_campus.city }}{% if user_campus.state %}, {{ user_campus.state }}{% endif %} &bull; {{ user_campus.campus_type }}
+      </div>
+      <div class="small text-secondary mb-2">
+        <div><i class="bi bi-shield-check text-primary me-1"></i><strong>Lost &amp; Found Security Desk:</strong> {{ user_campus.security_desk_location }}</div>
+        {% if user_campus.helpdesk_phone or user_campus.helpdesk_email %}
+          <div><i class="bi bi-telephone text-primary me-1"></i>{{ user_campus.helpdesk_phone }} {% if user_campus.helpdesk_email %}&bull; {{ user_campus.helpdesk_email }}{% endif %}</div>
+        {% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-1">
+        {% for loc in user_campus.locations[:6] %}
+          <span class="badge bg-light text-dark border">{{ loc.name }}</span>
+        {% endfor %}
+        {% if user_campus.locations|length > 6 %}
+          <span class="badge bg-light text-muted border">+{{ user_campus.locations|length - 6 }} more</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="bg-light rounded-3 p-3">
+        <div class="d-flex justify-content-between small mb-2">
+          <span>Campus Reports: <strong>{{ campus_stats.total_items }}</strong></span>
+          <span>Recovered: <strong>{{ campus_stats.resolved_count }} ({{ campus_stats.recovery_rate }}%)</strong></span>
+        </div>
+        <form method="POST" action="{{ url_for('web.select_campus') }}" class="d-flex gap-2">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="assign_profile" value="1" />
+          <input type="hidden" name="next" value="{{ url_for('web.dashboard') }}" />
+          <select name="institution_id" class="form-select form-select-sm">
+            {% for cmp in all_campuses %}
+              <option value="{{ cmp.id }}" {% if cmp.id == user_campus.id %}selected{% endif %}>
+                {{ cmp.name }} ({{ cmp.short_code }})
+              </option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">Switch</button>
+        </form>
+        <div class="mt-2 small">
+          <a href="{{ url_for('web.campuses') }}" class="text-decoration-none">+ Register a different campus</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Notifications -->
 <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
   <div class="d-flex justify-content-between align-items-center mb-3">
@@ -58,6 +114,7 @@
           <div class="d-flex justify-content-between align-items-start gap-2">
             <div>
               <span class="badge {% if item.report_type == 'lost' %}badge-lost{% else %}badge-found{% endif %} text-uppercase me-1">{{ item.report_type }}</span>
+              <span class="badge bg-light text-dark border me-1">{{ item.institution_code }}</span>
               <span class="small text-muted">{{ item.reference_code }}</span>
               <h6 class="fw-bold mt-1 mb-1">
                 <a href="{{ url_for('web.item_detail', item_id=item.id) }}" class="text-dark text-decoration-none">{{ item.title }}</a>

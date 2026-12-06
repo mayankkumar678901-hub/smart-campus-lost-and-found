@@ -23,6 +23,13 @@ from app.auth import (
     validate_csrf_token,
 )
 from app.db import get_db
+from app.services.campus_service import (
+    assign_user_campus,
+    create_campus,
+    get_campus_detail,
+    list_campuses,
+    resolve_active_campus,
+)
 from app.services.claims_service import (
     get_claims_for_item,
     list_claims_for_user,
@@ -55,17 +62,32 @@ def _require_valid_csrf():
         abort(400, description="Invalid or expired security token. Please refresh and try again.")
 
 
+def _get_active_campus(db):
+    user = get_current_user()
+    return resolve_active_campus(
+        db,
+        user=user,
+        session_campus_id=session.get("active_campus_id"),
+    )
+
+
 @web_bp.route("/")
 def index():
-    """Campus Lost & Found landing portal with live stats and recent reports."""
+    """Campus Lost & Found landing portal scoped to the active campus."""
     db = get_db()
-    stats = get_portal_stats(db)
-    categories = db.execute("SELECT * FROM categories ORDER BY id").fetchall()
-    locations = db.execute("SELECT * FROM locations ORDER BY id").fetchall()
+    active_campus = _get_active_campus(db)
+    campus_id = active_campus["id"] if active_campus else None
 
-    recent_lost, _ = search_items(db, report_type="lost", limit=4)
-    recent_found, _ = search_items(db, report_type="found", limit=4)
-    recent_resolved, _ = search_items(db, status="reclaimed", limit=3)
+    stats = get_portal_stats(db, institution_id=campus_id)
+    categories = db.execute("SELECT * FROM categories ORDER BY id").fetchall()
+    locations = (
+        active_campus["locations"]
+        if active_campus
+        else db.execute("SELECT * FROM locations ORDER BY id").fetchall()
+    )
+
+    recent_lost, _ = search_items(db, report_type="lost", institution_id=campus_id, limit=4)
+    recent_found, _ = search_items(db, report_type="found", institution_id=campus_id, limit=4)
 
     return render_template(
         "index.html",
@@ -74,8 +96,68 @@ def index():
         locations=locations,
         recent_lost=recent_lost,
         recent_found=recent_found,
-        recent_resolved=recent_resolved,
     )
+
+
+@web_bp.route("/campuses", methods=["GET", "POST"])
+def campuses():
+    """Browse existing campuses or register a brand-new campus with its details & locations."""
+    db = get_db()
+    if request.method == "POST":
+        _require_valid_csrf()
+        campus, error = create_campus(db, request.form.to_dict())
+        if error:
+            flash(error, "danger")
+            return render_template(
+                "campuses.html",
+                campuses=list_campuses(db),
+                form=request.form,
+            ), 400
+
+        session["active_campus_id"] = campus["id"]
+        user = get_current_user()
+        if user:
+            assign_user_campus(db, user["id"], campus["id"])
+        flash(
+            f"Campus '{campus['name']}' ({campus['short_code']}) is ready! Showing your campus details and locations.",
+            "success",
+        )
+        return redirect(url_for("web.index"))
+
+    q = request.args.get("q", "").strip()
+    return render_template(
+        "campuses.html",
+        campuses=list_campuses(db, query=q),
+        search_q=q,
+        form={},
+    )
+
+
+@web_bp.route("/campuses/select", methods=["POST"])
+def select_campus():
+    """Switch the active campus across the portal (and optionally update user's profile campus)."""
+    _require_valid_csrf()
+    db = get_db()
+    campus_id = _parse_int(request.form.get("institution_id"))
+    if not campus_id:
+        flash("Please choose a valid campus.", "warning")
+        return redirect(request.form.get("next") or url_for("web.index"))
+
+    campus = get_campus_detail(db, campus_id)
+    if not campus:
+        flash("Selected campus not found.", "danger")
+        return redirect(url_for("web.index"))
+
+    session["active_campus_id"] = campus["id"]
+    user = get_current_user()
+    if user and request.form.get("assign_profile") == "1":
+        assign_user_campus(db, user["id"], campus["id"])
+        flash(f"Your profile and portal switched to {campus['name']} ({campus['short_code']}).", "success")
+    else:
+        flash(f"Now viewing {campus['name']} ({campus['short_code']}) portal.", "info")
+
+    next_target = request.form.get("next") or url_for("web.index")
+    return redirect(next_target)
 
 
 @web_bp.route("/login", methods=["GET", "POST"])
@@ -95,8 +177,13 @@ def login():
 
         session.clear()
         session["user_id"] = user["id"]
+        if user.get("institution_id"):
+            session["active_campus_id"] = user["institution_id"]
         session.permanent = True
-        flash(f"Welcome back, {user['full_name']}!", "success")
+        flash(
+            f"Welcome back, {user['full_name']}! Loaded {user.get('institution_name') or 'your campus'} portal.",
+            "success",
+        )
         next_url = request.args.get("next") or url_for("web.dashboard")
         return redirect(next_url)
 
@@ -105,12 +192,37 @@ def login():
 
 @web_bp.route("/register", methods=["GET", "POST"])
 def register():
-    """Create a Student or Staff campus account."""
+    """Create a Student or Staff account, selecting an existing campus or adding a new one inline."""
     if get_current_user():
         return redirect(url_for("web.dashboard"))
 
+    db = get_db()
+    campuses_list = [get_campus_detail(db, c["id"]) for c in list_campuses(db)]
+
     if request.method == "POST":
         _require_valid_csrf()
+        campus_mode = request.form.get("campus_mode", "existing")
+        institution_id = _parse_int(request.form.get("institution_id"))
+
+        if campus_mode == "new":
+            campus_obj, campus_err = create_campus(
+                db,
+                {
+                    "name": request.form.get("new_campus_name", ""),
+                    "short_code": request.form.get("new_campus_code", ""),
+                    "city": request.form.get("new_campus_city", ""),
+                    "state": request.form.get("new_campus_state", ""),
+                    "security_desk_location": request.form.get("new_campus_desk", ""),
+                    "helpdesk_email": request.form.get("new_campus_email", ""),
+                    "helpdesk_phone": request.form.get("new_campus_phone", ""),
+                    "custom_locations": request.form.get("new_campus_locations", ""),
+                },
+            )
+            if campus_err:
+                flash(campus_err, "danger")
+                return render_template("register.html", form=request.form, campuses_full=campuses_list), 400
+            institution_id = campus_obj["id"]
+
         user, error = register_user(
             full_name=request.form.get("full_name", ""),
             email=request.form.get("email", ""),
@@ -119,18 +231,24 @@ def register():
             role=request.form.get("role", "student"),
             department=request.form.get("department", ""),
             phone=request.form.get("phone", ""),
+            institution_id=institution_id,
         )
         if error:
             flash(error, "danger")
-            return render_template("register.html", form=request.form), 400
+            return render_template("register.html", form=request.form, campuses_full=campuses_list), 400
 
         session.clear()
         session["user_id"] = user["id"]
+        if user.get("institution_id"):
+            session["active_campus_id"] = user["institution_id"]
         session.permanent = True
-        flash("Account created successfully! Welcome to the Campus Lost & Found Portal.", "success")
+        flash(
+            f"Account created! Loaded {user.get('institution_name') or 'your campus'} details and dashboard.",
+            "success",
+        )
         return redirect(url_for("web.dashboard"))
 
-    return render_template("register.html", form={})
+    return render_template("register.html", form={}, campuses_full=campuses_list)
 
 
 @web_bp.route("/logout", methods=["POST"])
@@ -144,10 +262,33 @@ def logout():
 
 @web_bp.route("/search")
 def search():
-    """Search & filter lost/found items by keyword, category, date range, and campus location."""
+    """Search & filter lost/found items by campus, keyword, category, date range, and location."""
     db = get_db()
+    active_campus = _get_active_campus(db)
     categories = db.execute("SELECT * FROM categories ORDER BY id").fetchall()
-    locations = db.execute("SELECT * FROM locations ORDER BY id").fetchall()
+
+    raw_inst = request.args.get("institution_id")
+    if raw_inst == "all":
+        filter_campus_id = None
+    elif raw_inst:
+        filter_campus_id = _parse_int(raw_inst)
+    else:
+        filter_campus_id = active_campus["id"] if active_campus else None
+
+    if filter_campus_id:
+        locations = db.execute(
+            "SELECT * FROM locations WHERE campus_id = ? ORDER BY id",
+            (filter_campus_id,),
+        ).fetchall()
+    else:
+        locations = db.execute(
+            """
+            SELECT l.*, c.short_code AS campus_code
+            FROM locations l
+            JOIN campuses c ON c.id = l.campus_id
+            ORDER BY c.short_code, l.id
+            """
+        ).fetchall()
 
     q = request.args.get("q", "").strip()
     report_type = request.args.get("type", "").strip().lower()
@@ -164,6 +305,7 @@ def search():
         report_type=report_type or None,
         category_id=category_id,
         location_id=location_id,
+        institution_id=filter_campus_id,
         date_from=date_from or None,
         date_to=date_to or None,
         status=status or None,
@@ -182,6 +324,7 @@ def search():
             "type": report_type,
             "category_id": category_id,
             "location_id": location_id,
+            "institution_id": "all" if raw_inst == "all" else filter_campus_id,
             "date_from": date_from,
             "date_to": date_to,
             "status": status,
@@ -193,10 +336,15 @@ def search():
 @web_bp.route("/report", methods=["GET", "POST"])
 @login_required
 def report_item():
-    """Log a new Lost or Found item and immediately run the smart matching engine."""
+    """Log a new Lost or Found item within the active campus and run the smart matcher."""
     db = get_db()
+    active_campus = _get_active_campus(db)
     categories = db.execute("SELECT * FROM categories ORDER BY id").fetchall()
-    locations = db.execute("SELECT * FROM locations ORDER BY id").fetchall()
+    locations = (
+        active_campus["locations"]
+        if active_campus
+        else db.execute("SELECT * FROM locations ORDER BY id").fetchall()
+    )
     default_type = request.args.get("type", "lost").lower()
     if default_type not in ("lost", "found"):
         default_type = "lost"
@@ -205,6 +353,8 @@ def report_item():
         _require_valid_csrf()
         user = get_current_user()
         form_data = request.form.to_dict()
+        if active_campus and not form_data.get("institution_id"):
+            form_data["institution_id"] = active_campus["id"]
         image_file = request.files.get("image")
 
         item, matches, error = create_item(db, user["id"], form_data, image_file=image_file)
@@ -221,12 +371,12 @@ def report_item():
 
         if matches:
             flash(
-                f"Report {item['reference_code']} logged! Smart Matcher found {len(matches)} potential match(es) below.",
+                f"Report {item['reference_code']} logged! Smart Matcher found {len(matches)} potential match(es) at {item['institution_code']}.",
                 "success",
             )
         else:
             flash(
-                f"Report {item['reference_code']} logged! We'll alert you if a matching item is reported.",
+                f"Report {item['reference_code']} logged for {item['institution_name']}!",
                 "success",
             )
         return redirect(url_for("web.item_detail", item_id=item["id"]))
@@ -243,7 +393,7 @@ def report_item():
 
 @web_bp.route("/items/<int:item_id>")
 def item_detail(item_id: int):
-    """Show item details, status audit timeline, smart matches, and claim verification UI."""
+    """Show item details, campus info, status audit timeline, smart matches, and claims."""
     db = get_db()
     viewer = get_current_user()
     item = get_item_detail(db, item_id, viewer=viewer)
@@ -273,7 +423,10 @@ def item_detail(item_id: int):
             visible_claims.append(cl)
 
     categories = db.execute("SELECT * FROM categories ORDER BY id").fetchall()
-    locations = db.execute("SELECT * FROM locations ORDER BY id").fetchall()
+    locations = db.execute(
+        "SELECT * FROM locations WHERE campus_id = ? ORDER BY id",
+        (item["institution_id"],),
+    ).fetchall()
 
     return render_template(
         "item_detail.html",
@@ -371,19 +524,26 @@ def verify_item_claim(claim_id: int):
 @web_bp.route("/dashboard")
 @login_required
 def dashboard():
-    """User personal workspace showing reported items, submitted/incoming claims, and alerts."""
+    """User personal workspace showing campus profile, reported items, claims, and alerts."""
     db = get_db()
     user = get_current_user()
+    user_campus = (
+        get_campus_detail(db, user["institution_id"])
+        if user.get("institution_id")
+        else _get_active_campus(db)
+    )
+    campus_stats = get_portal_stats(db, institution_id=user_campus["id"] if user_campus else None)
 
     my_items = [
         dict(r)
         for r in db.execute(
             """
             SELECT i.*, c.name AS category_name, c.icon AS category_icon,
-                   l.name AS location_name
+                   l.name AS location_name, ca.short_code AS institution_code
             FROM items i
             JOIN categories c ON c.id = i.category_id
             JOIN locations l ON l.id = i.location_id
+            JOIN campuses ca ON ca.id = i.institution_id
             WHERE i.user_id = ?
             ORDER BY i.created_at DESC
             """,
@@ -414,6 +574,8 @@ def dashboard():
 
     return render_template(
         "dashboard.html",
+        user_campus=user_campus,
+        campus_stats=campus_stats,
         my_items=my_items,
         submitted_claims=claims_data["submitted"],
         incoming_claims=claims_data["to_review"],
@@ -427,9 +589,11 @@ def verification_desk():
     """Staff and Campus Security Admin Verification & Moderation Desk."""
     db = get_db()
     user = get_current_user()
-    stats = get_portal_stats(db)
+    active_campus = _get_active_campus(db)
+    campus_id = active_campus["id"] if active_campus else None
+    stats = get_portal_stats(db, institution_id=campus_id)
     claims_data = list_claims_for_user(db, user)
-    recent_items, _ = search_items(db, limit=25)
+    recent_items, _ = search_items(db, institution_id=campus_id, limit=25)
 
     return render_template(
         "desk.html",

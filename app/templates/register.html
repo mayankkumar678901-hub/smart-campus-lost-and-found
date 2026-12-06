@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Register | {{ campus_name }}{% endblock %}
+{% block title %}Register | Smart Campus Lost &amp; Found{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-md-8 col-lg-6">
-    <div class="card border-0 shadow-sm rounded-4 p-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5">
       <h3 class="fw-bold mb-1">Create Campus Account</h3>
-      <p class="text-muted small mb-4">Register with your student roll number or staff ID to report and reclaim items securely.</p>
+      <p class="text-muted small mb-4">
+        Enter your student/staff details and select or add your campus—your campus buildings, security desk info, and reports load automatically.
+      </p>
 
       <form method="POST" action="{{ url_for('web.register') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
@@ -31,20 +33,83 @@
             <input type="text" name="campus_id" class="form-control" value="{{ form.get('campus_id', '') }}" placeholder="e.g. 2400971520105" required />
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Department</label>
-            <input type="text" name="department" class="form-control" value="{{ form.get('department', '') }}" placeholder="e.g. CSE (AI)" />
+            <label class="form-label small fw-semibold">Department / Course</label>
+            <input type="text" name="department" class="form-control" value="{{ form.get('department', '') }}" placeholder="e.g. B.Tech CSE (AI)" />
           </div>
           <div class="col-md-6">
             <label class="form-label small fw-semibold">Phone (Optional)</label>
             <input type="text" name="phone" class="form-control" value="{{ form.get('phone', '') }}" placeholder="+91-XXXXXXXXXX" />
           </div>
+
+          <!-- Campus Selection or Add New Campus -->
+          <div class="col-12 mt-4">
+            <div class="border rounded-4 p-3 bg-light">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <label class="form-label fw-bold mb-0"><i class="bi bi-building text-primary me-1"></i>Your Campus / Institution *</label>
+                <div class="btn-group btn-group-sm" role="group">
+                  <input type="radio" class="btn-check" name="campus_mode" id="campusModeExisting" value="existing" {% if form.get('campus_mode', 'existing') != 'new' %}checked{% endif %} />
+                  <label class="btn btn-outline-primary" for="campusModeExisting">Choose Campus</label>
+                  <input type="radio" class="btn-check" name="campus_mode" id="campusModeNew" value="new" {% if form.get('campus_mode') == 'new' %}checked{% endif %} />
+                  <label class="btn btn-outline-success" for="campusModeNew">+ Add My Campus</label>
+                </div>
+              </div>
+
+              <div id="existingCampusPanel">
+                <select id="registerCampusSelect" name="institution_id" class="form-select mb-3">
+                  {% for cmp in all_campuses %}
+                    <option value="{{ cmp.id }}" {% if (form.get('institution_id')|string == cmp.id|string) or (not form.get('institution_id') and active_campus and cmp.id == active_campus.id) %}selected{% endif %}>
+                      {{ cmp.name }} ({{ cmp.short_code }}{% if cmp.city %} - {{ cmp.city }}{% endif %})
+                    </option>
+                  {% endfor %}
+                </select>
+                <div id="campusLivePreview" class="border rounded-3 p-3 bg-white">
+                  <div class="small text-muted">Select your campus above to preview its security desk and buildings.</div>
+                </div>
+              </div>
+
+              <div id="newCampusPanel" class="d-none">
+                <div class="row g-2">
+                  <div class="col-md-8">
+                    <label class="form-label small fw-semibold">College / University Name *</label>
+                    <input type="text" id="newCampusNameInput" name="new_campus_name" class="form-control form-control-sm" value="{{ form.get('new_campus_name', '') }}" placeholder="e.g. Amity University Noida" />
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Short Code</label>
+                    <input type="text" name="new_campus_code" class="form-control form-control-sm" value="{{ form.get('new_campus_code', '') }}" placeholder="e.g. AMITY" />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">City</label>
+                    <input type="text" name="new_campus_city" class="form-control form-control-sm" value="{{ form.get('new_campus_city', '') }}" placeholder="Greater Noida" />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">State</label>
+                    <input type="text" name="new_campus_state" class="form-control form-control-sm" value="{{ form.get('new_campus_state', '') }}" placeholder="Uttar Pradesh" />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Security / Helpdesk Location</label>
+                    <input type="text" name="new_campus_desk" class="form-control form-control-sm" value="{{ form.get('new_campus_desk', '') }}" placeholder="Main Gate Security Office" />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Helpdesk Contact (Optional)</label>
+                    <input type="text" name="new_campus_phone" class="form-control form-control-sm" value="{{ form.get('new_campus_phone', '') }}" placeholder="+91-XXXXXXXXXX" />
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold">Campus Buildings (comma-separated, optional)</label>
+                    <input type="text" name="new_campus_locations" class="form-control form-control-sm" value="{{ form.get('new_campus_locations', '') }}" placeholder="e.g. Academic Block 1, Central Library, Cafeteria, Hostel" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="col-12">
             <label class="form-label small fw-semibold">Password (min 6 characters) *</label>
             <input type="password" name="password" class="form-control" minlength="6" required />
           </div>
         </div>
+
         <button type="submit" class="btn btn-primary w-100 fw-semibold py-2 mt-4">
-          <i class="bi bi-person-plus me-1"></i>Register Account
+          <i class="bi bi-person-plus me-1"></i>Register &amp; Load My Campus Portal
         </button>
       </form>
 

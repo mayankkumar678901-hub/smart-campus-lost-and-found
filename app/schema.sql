@@ -1,15 +1,30 @@
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS campuses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    short_code TEXT NOT NULL,
+    city TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '',
+    campus_type TEXT NOT NULL DEFAULT 'University / College',
+    security_desk_location TEXT NOT NULL DEFAULT 'Main Security Gate & Lost Property Office',
+    helpdesk_email TEXT NOT NULL DEFAULT '',
+    helpdesk_phone TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     full_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
     campus_id TEXT NOT NULL UNIQUE,
+    institution_id INTEGER,
     role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'staff', 'admin')),
     department TEXT NOT NULL DEFAULT '',
     phone TEXT NOT NULL DEFAULT '',
     password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (institution_id) REFERENCES campuses (id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS categories (
@@ -22,16 +37,20 @@ CREATE TABLE IF NOT EXISTS categories (
 
 CREATE TABLE IF NOT EXISTS locations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE,
+    campus_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
     zone TEXT NOT NULL,
     building_code TEXT NOT NULL DEFAULT '',
-    description TEXT NOT NULL DEFAULT ''
+    description TEXT NOT NULL DEFAULT '',
+    UNIQUE (campus_id, name),
+    FOREIGN KEY (campus_id) REFERENCES campuses (id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     reference_code TEXT NOT NULL UNIQUE,
     user_id INTEGER NOT NULL,
+    institution_id INTEGER NOT NULL,
     report_type TEXT NOT NULL CHECK (report_type IN ('lost', 'found')),
     title TEXT NOT NULL,
     description TEXT NOT NULL,
@@ -49,6 +68,7 @@ CREATE TABLE IF NOT EXISTS items (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    FOREIGN KEY (institution_id) REFERENCES campuses (id) ON DELETE CASCADE,
     FOREIGN KEY (category_id) REFERENCES categories (id),
     FOREIGN KEY (location_id) REFERENCES locations (id),
     FOREIGN KEY (matched_item_id) REFERENCES items (id) ON DELETE SET NULL
@@ -98,6 +118,10 @@ CREATE TABLE IF NOT EXISTS notifications (
     FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_campuses_short_code ON campuses (short_code);
+CREATE INDEX IF NOT EXISTS idx_users_institution ON users (institution_id);
+CREATE INDEX IF NOT EXISTS idx_locations_campus ON locations (campus_id);
+CREATE INDEX IF NOT EXISTS idx_items_institution ON items (institution_id, report_type, status);
 CREATE INDEX IF NOT EXISTS idx_items_type_status ON items (report_type, status);
 CREATE INDEX IF NOT EXISTS idx_items_category_date ON items (category_id, incident_date);
 CREATE INDEX IF NOT EXISTS idx_items_location ON items (location_id);

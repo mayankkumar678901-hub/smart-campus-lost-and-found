@@ -24,12 +24,13 @@ RELATED_CATEGORIES: Dict[str, Set[str]] = {
 }
 
 NEARBY_ZONES: Dict[str, Set[str]] = {
-    "Academic Zone": {"Library & Study", "Student Hub"},
-    "Library & Study": {"Academic Zone", "Student Hub"},
-    "Student Hub": {"Academic Zone", "Library & Study", "Sports & Outdoors"},
-    "Sports & Outdoors": {"Student Hub", "Residential Zone", "Transit & Gate"},
-    "Residential Zone": {"Sports & Outdoors", "Transit & Gate"},
-    "Transit & Gate": {"Academic Zone", "Residential Zone", "Sports & Outdoors"},
+    "Academic Zone": {"Library & Study", "Student Hub", "Campus Zone"},
+    "Library & Study": {"Academic Zone", "Student Hub", "Campus Zone"},
+    "Student Hub": {"Academic Zone", "Library & Study", "Sports & Outdoors", "Campus Zone"},
+    "Sports & Outdoors": {"Student Hub", "Residential Zone", "Transit & Gate", "Campus Zone"},
+    "Residential Zone": {"Sports & Outdoors", "Transit & Gate", "Campus Zone"},
+    "Transit & Gate": {"Academic Zone", "Residential Zone", "Sports & Outdoors", "Campus Zone"},
+    "Campus Zone": {"Academic Zone", "Library & Study", "Student Hub", "Transit & Gate"},
 }
 
 
@@ -112,13 +113,11 @@ def compute_keyword_similarity(
 
     for s_tok, weight in src_weights.items():
         if s_tok in cand_all:
-            # Extra bonus if token appears in candidate title or brand
             field_boost = 1.15 if (s_tok in cand_title_toks or s_tok in cand_brand_toks) else 1.0
             matched_weight += weight * field_boost
             matched_keywords.append(s_tok)
             continue
 
-        # Check substring / prefix or fuzzy typo match
         best_fuzzy = 0.0
         for c_tok in cand_all:
             if len(s_tok) >= 4 and len(c_tok) >= 4 and (s_tok in c_tok or c_tok in s_tok):
@@ -131,7 +130,6 @@ def compute_keyword_similarity(
             matched_weight += weight * best_fuzzy * 0.85
             matched_keywords.append(s_tok)
 
-    # Recall-oriented weighted score + symmetric Jaccard stabilization
     weighted_recall = min(1.0, matched_weight / max(total_weight, 1e-6))
     jaccard = len(src_all & cand_all) / max(len(src_all | cand_all), 1)
     title_seq = SequenceMatcher(
@@ -158,13 +156,11 @@ def score_candidate_pair(
     """
     reasons: List[str] = []
 
-    # 1. Keyword similarity (45%)
     kw_ratio, matched_keywords = compute_keyword_similarity(source_item, candidate_item)
     kw_points = kw_ratio * 45.0
     if matched_keywords:
         reasons.append(f"Matched keywords: {', '.join(matched_keywords)}")
 
-    # 2. Category match (25%)
     src_cat_id = source_item.get("category_id")
     cand_cat_id = candidate_item.get("category_id")
     src_cat_slug = source_item.get("category_slug", "")
@@ -179,7 +175,6 @@ def score_candidate_pair(
     else:
         cat_points = 0.0
 
-    # 3. Location proximity (15%)
     src_loc_id = source_item.get("location_id")
     cand_loc_id = candidate_item.get("location_id")
     src_zone = source_item.get("location_zone", "")
@@ -197,7 +192,6 @@ def score_candidate_pair(
     else:
         loc_points = 0.0
 
-    # 4. Date proximity (15%)
     src_date = _parse_date(source_item.get("incident_date"))
     cand_date = _parse_date(candidate_item.get("incident_date"))
     date_points = 5.0
@@ -209,7 +203,6 @@ def score_candidate_pair(
         else:
             date_points = 0.0
 
-        # Slight temporal bonus when found date is on/after lost date
         if source_item.get("report_type") == "lost" and cand_date >= src_date and diff_days <= 7:
             date_points = min(15.0, date_points + 1.5)
         elif source_item.get("report_type") == "found" and cand_date <= src_date and diff_days <= 7:
@@ -251,10 +244,12 @@ def _fetch_item_with_joins(db: sqlite3.Connection, item_id: int) -> Optional[Dic
         SELECT i.*,
                c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
                l.name AS location_name, l.zone AS location_zone, l.building_code AS location_code,
+               ca.name AS institution_name, ca.short_code AS institution_code,
                u.full_name AS reporter_name, u.role AS reporter_role
         FROM items i
         JOIN categories c ON c.id = i.category_id
         JOIN locations l ON l.id = i.location_id
+        JOIN campuses ca ON ca.id = i.institution_id
         JOIN users u ON u.id = i.user_id
         WHERE i.id = ?
         """,
@@ -274,10 +269,11 @@ def find_smart_matches(
     min_score: float = 20.0,
     limit: int = 8,
     exclude_same_user: bool = False,
+    same_campus_only: bool = True,
 ) -> List[Dict[str, Any]]:
     """
-    Query opposite-type items from SQLite filtered by optional category, date range,
-    and location, then rank closest keyword & contextual matches at the top.
+    Query opposite-type items from SQLite scoped to the item's campus and filtered by
+    optional category, date range, and location, ranking closest matches at the top.
     """
     source = _fetch_item_with_joins(db, item_id)
     if not source:
@@ -286,21 +282,27 @@ def find_smart_matches(
     target_type = "found" if source["report_type"] == "lost" else "lost"
 
     sql = """
-        SELECT i.id, i.reference_code, i.user_id, i.report_type, i.title, i.description,
-               i.category_id, i.location_id, i.location_detail, i.incident_date,
-               i.color, i.brand_or_model, i.image_path, i.status, i.created_at,
+        SELECT i.id, i.reference_code, i.user_id, i.institution_id, i.report_type,
+               i.title, i.description, i.category_id, i.location_id, i.location_detail,
+               i.incident_date, i.color, i.brand_or_model, i.image_path, i.status, i.created_at,
                c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
                l.name AS location_name, l.zone AS location_zone, l.building_code AS location_code,
+               ca.name AS institution_name, ca.short_code AS institution_code,
                u.full_name AS reporter_name, u.role AS reporter_role
         FROM items i
         JOIN categories c ON c.id = i.category_id
         JOIN locations l ON l.id = i.location_id
+        JOIN campuses ca ON ca.id = i.institution_id
         JOIN users u ON u.id = i.user_id
         WHERE i.report_type = ?
           AND i.id != ?
           AND i.status IN ('open', 'claim_pending')
     """
     params: List[Any] = [target_type, item_id]
+
+    if same_campus_only and source.get("institution_id"):
+        sql += " AND i.institution_id = ?"
+        params.append(source["institution_id"])
 
     if exclude_same_user:
         sql += " AND i.user_id != ?"
@@ -314,7 +316,6 @@ def find_smart_matches(
         sql += " AND i.location_id = ?"
         params.append(location_id)
 
-    # Apply explicit date range or default window around incident_date
     src_date = _parse_date(source.get("incident_date"))
     effective_from = date_from
     effective_to = date_to
@@ -393,7 +394,6 @@ def rank_search_results(
         elif q_lower in desc_lower:
             exact_bonus += 0.15
 
-        # Boost items matching ALL search tokens
         item_tokens = set(
             tokenize(
                 f"{item.get('title', '')} {item.get('brand_or_model', '')} "

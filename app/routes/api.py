@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from app.auth import api_login_required, get_current_user, is_privileged
 from app.db import get_db
+from app.services.campus_service import create_campus, get_campus_detail, list_campuses
 from app.services.claims_service import list_claims_for_user, submit_claim, verify_claim
 from app.services.items_service import (
     create_item,
@@ -29,23 +30,77 @@ def health():
     """Health check verifying Flask runtime and SQLite database connectivity."""
     db = get_db()
     item_count = db.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-    return jsonify({"status": "ok", "database": "sqlite", "items_logged": item_count}), 200
+    campus_count = db.execute("SELECT COUNT(*) FROM campuses").fetchone()[0]
+    return jsonify(
+        {
+            "status": "ok",
+            "database": "sqlite",
+            "items_logged": item_count,
+            "campuses_registered": campus_count,
+        }
+    ), 200
+
+
+@api_bp.route("/campuses", methods=["GET", "POST"])
+def campuses_collection():
+    """GET: Search/list registered campuses. POST: Register a new campus with its buildings."""
+    db = get_db()
+    if request.method == "GET":
+        q = request.args.get("q", "")
+        campuses = list_campuses(db, query=q)
+        return jsonify({"campuses": campuses, "count": len(campuses)}), 200
+
+    payload = request.get_json(silent=True) or request.form.to_dict() or {}
+    campus, error = create_campus(db, payload)
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify({"campus": campus}), 201
+
+
+@api_bp.route("/campuses/<int:campus_id>", methods=["GET"])
+def campus_detail(campus_id: int):
+    """Return full details, buildings/locations, and stats for a specific campus."""
+    db = get_db()
+    campus = get_campus_detail(db, campus_id)
+    if not campus:
+        return jsonify({"error": "Campus not found."}), 404
+    campus["stats"] = get_portal_stats(db, institution_id=campus_id)
+    return jsonify({"campus": campus}), 200
 
 
 @api_bp.route("/meta", methods=["GET"])
 def meta():
-    """Return campus categories, locations, and portal statistics."""
+    """Return categories, campuses, campus-filtered locations, and statistics."""
     db = get_db()
+    institution_id = _parse_int(request.args.get("institution_id"))
     categories = [dict(r) for r in db.execute("SELECT * FROM categories ORDER BY id").fetchall()]
-    locations = [dict(r) for r in db.execute("SELECT * FROM locations ORDER BY id").fetchall()]
-    stats = get_portal_stats(db)
-    return jsonify({"categories": categories, "locations": locations, "stats": stats}), 200
+    if institution_id:
+        locations = [
+            dict(r)
+            for r in db.execute(
+                "SELECT * FROM locations WHERE campus_id = ? ORDER BY id",
+                (institution_id,),
+            ).fetchall()
+        ]
+    else:
+        locations = [dict(r) for r in db.execute("SELECT * FROM locations ORDER BY id").fetchall()]
+    campuses = list_campuses(db)
+    stats = get_portal_stats(db, institution_id=institution_id)
+    return jsonify(
+        {
+            "campuses": campuses,
+            "categories": categories,
+            "locations": locations,
+            "stats": stats,
+        }
+    ), 200
 
 
 @api_bp.route("/stats", methods=["GET"])
 def stats():
-    """Return live portal statistics and category breakdown."""
-    return jsonify(get_portal_stats(get_db())), 200
+    """Return live portal statistics optionally scoped to a campus."""
+    institution_id = _parse_int(request.args.get("institution_id"))
+    return jsonify(get_portal_stats(get_db(), institution_id=institution_id)), 200
 
 
 @api_bp.route("/items", methods=["GET", "POST"])
@@ -61,6 +116,7 @@ def items_collection():
             report_type=request.args.get("type") or request.args.get("report_type"),
             category_id=_parse_int(request.args.get("category_id")),
             location_id=_parse_int(request.args.get("location_id")),
+            institution_id=_parse_int(request.args.get("institution_id")),
             date_from=request.args.get("date_from"),
             date_to=request.args.get("date_to"),
             status=request.args.get("status"),
@@ -70,12 +126,13 @@ def items_collection():
         )
         return jsonify({"items": items, "total": total, "limit": limit, "offset": offset}), 200
 
-    # POST /api/items (authenticated)
     user = get_current_user()
     if not user:
         return jsonify({"error": "Authentication required to log an item."}), 401
 
     payload = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    if "institution_id" not in (payload or {}) and user.get("institution_id"):
+        payload["institution_id"] = user["institution_id"]
     image_file = request.files.get("image") if request.files else None
     item, matches, error = create_item(db, user["id"], payload or {}, image_file=image_file)
     if error:
@@ -180,7 +237,6 @@ def claims_collection():
         status_code = 404 if "not found" in error.lower() else 400
         return jsonify({"error": error}), status_code
 
-    # Redact secret clue unless privileged/owner
     if not is_privileged(user) and claim["item_owner_id"] != user["id"]:
         claim.pop("item_secret_clue", None)
 

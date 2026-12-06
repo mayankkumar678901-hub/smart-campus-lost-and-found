@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Campus Directory &amp; Setup | Smart Campus Lost &amp; Found{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <div>
+    <h2 class="fw-bold mb-1"><i class="bi bi-building text-primary me-2"></i>Campus Directory &amp; Setup</h2>
+    <p class="text-muted small mb-0">
+      Select your campus to load its security desk details, buildings, and lost/found feed—or register a new campus below.
+    </p>
+  </div>
+  <form method="GET" action="{{ url_for('web.campuses') }}" class="d-flex gap-2">
+    <input type="text" name="q" class="form-control form-control-sm" value="{{ search_q or '' }}" placeholder="Search college or city..." />
+    <button type="submit" class="btn btn-outline-primary btn-sm">Find</button>
+  </form>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="row g-3">
+      {% for cmp in campuses %}
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100 {% if active_campus and cmp.id == active_campus.id %}border border-2 border-primary{% endif %}">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <span class="badge bg-primary">{{ cmp.short_code }}</span>
+              {% if active_campus and cmp.id == active_campus.id %}
+                <span class="badge bg-success ms-1">Active</span>
+              {% endif %}
+              <h6 class="fw-bold mt-2 mb-1">{{ cmp.name }}</h6>
+              <div class="small text-muted">{{ cmp.city }}{% if cmp.state %}, {{ cmp.state }}{% endif %}</div>
+            </div>
+          </div>
+
+          <div class="small text-secondary mb-3 flex-grow-1">
+            <div><i class="bi bi-shield-check text-primary me-1"></i>{{ cmp.security_desk_location }}</div>
+            {% if cmp.helpdesk_phone %}
+              <div><i class="bi bi-telephone text-primary me-1"></i>{{ cmp.helpdesk_phone }}</div>
+            {% endif %}
+            {% if cmp.helpdesk_email %}
+              <div><i class="bi bi-envelope text-primary me-1"></i>{{ cmp.helpdesk_email }}</div>
+            {% endif %}
+            <div class="mt-2">
+              <span class="badge bg-light text-dark border me-1">{{ cmp.location_count }} Locations</span>
+              <span class="badge bg-light text-dark border">{{ cmp.item_count }} Reports</span>
+            </div>
+          </div>
+
+          <form method="POST" action="{{ url_for('web.select_campus') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="institution_id" value="{{ cmp.id }}" />
+            {% if current_user %}
+              <input type="hidden" name="assign_profile" value="1" />
+            {% endif %}
+            <button type="submit" class="btn {% if active_campus and cmp.id == active_campus.id %}btn-outline-primary{% else %}btn-primary{% endif %} btn-sm w-100 fw-semibold">
+              {% if current_user %}
+                Switch My Campus &amp; Load Portal
+              {% else %}
+                Load {{ cmp.short_code }} Campus Details
+              {% endif %}
+            </button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12">
+        <div class="alert alert-light border">No campuses matched your search. Add your campus using the form on the right!</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm rounded-4 p-4">
+      <h5 class="fw-bold mb-1"><i class="bi bi-plus-circle text-success me-2"></i>Add Your Campus / College</h5>
+      <p class="small text-muted mb-3">
+        Don't see your college? Enter your campus details once and the system creates your campus portal with buildings and security helpdesk info.
+      </p>
+
+      <form method="POST" action="{{ url_for('web.campuses') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Campus / College Name *</label>
+          <input type="text" name="name" class="form-control form-control-sm" value="{{ form.get('name', '') }}" placeholder="e.g. Amity University Noida" required />
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-4">
+            <label class="form-label small fw-semibold">Short Code</label>
+            <input type="text" name="short_code" class="form-control form-control-sm" value="{{ form.get('short_code', '') }}" placeholder="e.g. AMITY" />
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-semibold">City</label>
+            <input type="text" name="city" class="form-control form-control-sm" value="{{ form.get('city', '') }}" placeholder="Noida" />
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-semibold">State</label>
+            <input type="text" name="state" class="form-control form-control-sm" value="{{ form.get('state', '') }}" placeholder="UP" />
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Security / Lost &amp; Found Desk Location</label>
+          <input type="text" name="security_desk_location" class="form-control form-control-sm" value="{{ form.get('security_desk_location', '') }}" placeholder="e.g. Admin Block Ground Floor Helpdesk" />
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Helpdesk Email</label>
+            <input type="email" name="helpdesk_email" class="form-control form-control-sm" value="{{ form.get('helpdesk_email', '') }}" placeholder="desk@college.edu" />
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Helpdesk Phone</label>
+            <input type="text" name="helpdesk_phone" class="form-control form-control-sm" value="{{ form.get('helpdesk_phone', '') }}" placeholder="+91-XXXXXXXXXX" />
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Campus Buildings / Zones (comma-separated)</label>
+          <textarea name="custom_locations" class="form-control form-control-sm" rows="2" placeholder="e.g. Block E1, Central Library, H-Block Cafeteria, Main Gate">{{ form.get('custom_locations', '') }}</textarea>
+          <div class="form-text">Leave blank to auto-create standard campus buildings (Academic Block, Library, Labs, Cafeteria, Gate).</div>
+        </div>
+
+        <button type="submit" class="btn btn-success w-100 fw-semibold">
+          <i class="bi bi-check2-circle me-1"></i>Create &amp; Open My Campus Portal
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

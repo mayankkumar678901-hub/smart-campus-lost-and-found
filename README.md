@@ -18,22 +18,25 @@ Campus lost-and-found workflows often rely on scattered WhatsApp messages or phy
 
 ## Key Features
 
-1. **Role-Based Campus Portal (`Student`, `Staff`, `Admin`)**
+1. **Dynamic Multi-Campus Onboarding & Isolation (`campuses`)**
+   - Students can choose an existing college/campus or register their own campus inline on `/register` or `/campuses` (name, short code, city/state, security helpdesk details, and custom buildings).
+   - Once registered or selected, the portal dynamically displays that campus's security desk details, buildings, recovery stats, and campus-scoped smart matches.
+2. **Role-Based Campus Portal (`Student`, `Staff`, `Admin`)**
    - Register/sign in using campus email or Roll/Staff ID (`2400971520105`, etc.).
    - 1-click Demo Login accounts on `/login` for instant evaluation.
-2. **Smart Matching Engine (`app/services/matching.py`)**
-   - Automatically compares newly reported `lost` items against active `found` items (and vice versa).
+3. **Smart Matching Engine (`app/services/matching.py`)**
+   - Automatically compares newly reported `lost` items against active `found` items (and vice versa) within the item's campus.
    - Multi-factor weighted ranking (`0–100%`):
      - **Keyword & Attribute Similarity (45 pts):** Stop-word filtering, singularization, field-weighted overlap (`title` 2.4x, `brand` 2.0x, `color` 1.6x, `description` 1.0x), Jaccard score, and `SequenceMatcher` fuzzy tolerance.
      - **Category Match (25 pts):** Exact category match or related category fallback.
      - **Location Proximity (15 pts):** Same building/location, same campus zone, or adjacent transit zone.
      - **Date Range Proximity (15 pts):** Linear decay across configurable date window (`±7` to `±90` days) with temporal consistency bonus.
    - Surfaces transparent match reasons (e.g., `Matched keywords: dell, charger, black`, `Same campus location: Central Library`) and alerts matching users automatically.
-3. **Privacy-Preserving Claim Verification & Handover Codes**
+4. **Privacy-Preserving Claim Verification & Handover Codes**
    - Reporters can include a **Private Verification Clue** (hidden from public search and APIs, visible only to the reporter and Campus Staff/Security Admin).
    - Claimants submit proof of ownership; Staff/Security or reporters inspect claims side-by-side against the private clue on `/desk` or `/items/<id>`.
    - Approving a claim automatically issues a unique 6-character **Pickup Code** (e.g., `PKP-7X4K9B`) and updates the item status timeline (`Open` -> `Claim Pending` -> `Verified` -> `Reclaimed`).
-4. **Full Audit Trail & Live REST API Explorer**
+5. **Full Audit Trail & Live REST API Explorer**
    - Every status transition is recorded in `item_status_logs` and displayed as a chronological timeline.
    - Built-in interactive API documentation page at `/api-docs` with live `GET` testing.
 
@@ -43,10 +46,11 @@ Campus lost-and-found workflows often rely on scattered WhatsApp messages or phy
 
 | Table | Purpose |
 |---|---|
-| `users` | Campus accounts (`student`, `staff`, `admin`), unique `email` & `campus_id`, hashed passwords |
+| `campuses` | Registered institutions (`name`, `short_code`, `city`, `state`, `security_desk_location`, helpdesk info) |
+| `users` | Campus accounts (`student`, `staff`, `admin`), unique `email` & `campus_id`, `institution_id` FK |
 | `categories` | Normalized item taxonomy (Electronics, ID Cards, Keys, Bags, Wallets, Books, Apparel, Lab Gear) |
-| `locations` | Campus buildings, zones (`Academic Zone`, `Library & Study`, `Student Hub`, etc.), and building codes |
-| `items` | Lost/found item logs, `reference_code` (`LF-YYYY-XXXX`), `secret_clue`, status, foreign keys |
+| `locations` | Per-campus buildings, zones (`Academic Zone`, `Library & Study`, `Student Hub`, etc.), and building codes |
+| `items` | Campus-scoped lost/found item logs, `reference_code` (`LF-YYYY-XXXX`), `secret_clue`, status, foreign keys |
 | `claims` | Ownership/discovery verification requests (`CLM-YYYY-XXXX`), `pickup_code`, verifier reference |
 | `item_status_logs` | Immutable status transition history for end-to-end tracking |
 | `notifications` | Automated match alerts and claim status notifications |
@@ -57,10 +61,13 @@ Campus lost-and-found workflows often rely on scattered WhatsApp messages or phy
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/health` | Service and SQLite database health check |
-| `GET` | `/api/meta` | Categories, campus locations, and portal statistics |
-| `GET` | `/api/stats` | Live recovery rate, active reports, and category breakdown |
-| `GET` | `/api/items` | Filter items by `q`, `type`, `category_id`, `location_id`, `date_from`, `date_to`, `status` |
+| `GET` | `/api/health` | Service, item count, and campus SQLite database health check |
+| `GET` | `/api/campuses` | Search and list registered campuses with building and item counts |
+| `GET` | `/api/campuses/<id>` | Get full campus details, buildings, helpdesk info, and stats |
+| `POST` | `/api/campuses` | Register a new campus and populate its campus locations |
+| `GET` | `/api/meta` | Campuses, categories, campus locations, and portal statistics |
+| `GET` | `/api/stats` | Live recovery rate, active reports, and category breakdown (optional `institution_id`) |
+| `GET` | `/api/items` | Filter items by `institution_id`, `q`, `type`, `category_id`, `location_id`, `date_from`, `date_to`, `status` |
 | `POST` | `/api/items` | Log a new lost/found item (authenticated) and return immediate smart matches |
 | `GET` | `/api/items/<id>` | Get item details (with `secret_clue` redaction) and status audit timeline |
 | `PATCH` | `/api/items/<id>/status` | Update item lifecycle status and append audit log (authenticated) |
