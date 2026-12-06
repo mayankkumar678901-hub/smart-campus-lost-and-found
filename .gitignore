@@ -1,0 +1,28 @@
+# Python / Virtualenv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & Local Secrets
+.env
+.env.local
+
+# Runtime SQLite Databases & User Uploads
+instance/*.db
+instance/*.sqlite
+instance/*.sqlite3
+instance/uploads/*
+!instance/.gitkeep
+!instance/uploads/.gitkeep
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

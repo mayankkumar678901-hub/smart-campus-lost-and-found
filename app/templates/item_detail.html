@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} ({{ item.reference_code }}) | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="{{ url_for('web.index') }}">Home</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('web.search') }}">Search</a></li>
+    <li class="breadcrumb-item active">{{ item.reference_code }}</li>
+  </ol>
+</nav>
+
+<div class="row g-4">
+  <!-- Left Column: Item Details & Timeline -->
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+      <div class="item-thumb" style="height: 250px;">
+        {% if item.image_path %}
+          <img src="{{ url_for('web.uploaded_file', filename=item.image_path) }}" alt="{{ item.title }}" />
+        {% else %}
+          <i class="bi {{ item.category_icon }} item-thumb-icon" style="font-size: 4rem;"></i>
+        {% endif %}
+        <span class="badge {% if item.report_type == 'lost' %}badge-lost{% else %}badge-found{% endif %} position-absolute top-0 start-0 m-3 px-3 py-2 text-uppercase">
+          {{ item.report_type }} Report
+        </span>
+        <span class="badge bg-{{ status_meta[item.status].badge }} position-absolute top-0 end-0 m-3 px-3 py-2">
+          <i class="bi {{ status_meta[item.status].icon }} me-1"></i>{{ status_meta[item.status].label }}
+        </span>
+      </div>
+
+      <div class="p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <span class="badge bg-light text-dark border fw-semibold">{{ item.reference_code }}</span>
+          <span class="small text-muted">Logged {{ item.created_at[:10] }} by {{ item.reporter_name }} ({{ item.reporter_role|capitalize }})</span>
+        </div>
+
+        <h2 class="fw-bold mb-3">{{ item.title }}</h2>
+        <p class="text-secondary mb-4">{{ item.description }}</p>
+
+        <div class="row g-3 bg-light rounded-3 p-3 mb-3">
+          <div class="col-sm-6">
+            <div class="small text-muted">Category</div>
+            <div class="fw-semibold"><i class="bi {{ item.category_icon }} text-primary me-1"></i>{{ item.category_name }}</div>
+          </div>
+          <div class="col-sm-6">
+            <div class="small text-muted">Campus Location</div>
+            <div class="fw-semibold">
+              <i class="bi bi-geo-alt text-danger me-1"></i>{{ item.location_name }}
+              {% if item.location_detail %}
+                <span class="text-muted fw-normal">({{ item.location_detail }})</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <div class="small text-muted">Incident Date</div>
+            <div class="fw-semibold">{{ item.incident_date }}</div>
+          </div>
+          <div class="col-sm-4">
+            <div class="small text-muted">Brand / Model</div>
+            <div class="fw-semibold">{{ item.brand_or_model or 'Not specified' }}</div>
+          </div>
+          <div class="col-sm-4">
+            <div class="small text-muted">Color</div>
+            <div class="fw-semibold">{{ item.color or 'Not specified' }}</div>
+          </div>
+        </div>
+
+        {% if item.secret_clue is defined and item.secret_clue %}
+          <div class="alert alert-warning border-warning-subtle mb-3">
+            <div class="fw-bold small"><i class="bi bi-shield-lock me-1"></i>Private Verification Clue (Visible Only to Reporter &amp; Staff)</div>
+            <div class="small mt-1">{{ item.secret_clue }}</div>
+          </div>
+        {% elif item.has_secret_clue %}
+          <div class="alert alert-light border small text-muted mb-3">
+            <i class="bi bi-lock me-1"></i>This report includes a private verification clue used to confirm legitimate ownership claims.
+          </div>
+        {% endif %}
+
+        {% if can_manage %}
+        <div class="border-top pt-3 mt-3">
+          <h6 class="fw-bold mb-2">Update Item Status</h6>
+          <form method="POST" action="{{ url_for('web.change_item_status', item_id=item.id) }}" class="row g-2">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <div class="col-sm-4">
+              <select name="status" class="form-select form-select-sm">
+                {% for key, meta in status_meta.items() %}
+                  <option value="{{ key }}" {% if item.status == key %}selected{% endif %}>{{ meta.label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-5">
+              <input type="text" name="note" class="form-control form-control-sm" placeholder="Optional status note..." />
+            </div>
+            <div class="col-sm-3">
+              <button type="submit" class="btn btn-outline-primary btn-sm w-100 fw-semibold">Update</button>
+            </div>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Status Tracking Timeline -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-clock-history me-2 text-primary"></i>Status Tracking Audit Timeline</h5>
+      <div class="timeline">
+        {% for log in item.status_logs %}
+        <div class="timeline-step">
+          <span class="timeline-dot"></span>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+            <span class="fw-semibold small text-uppercase text-primary">{{ status_meta.get(log.new_status, {}).get('label', log.new_status) }}</span>
+            <span class="text-muted" style="font-size: 0.78rem;">{{ log.created_at }}</span>
+          </div>
+          <div class="small text-dark">{{ log.note }}</div>
+          {% if log.actor_name %}
+            <div class="text-muted" style="font-size: 0.78rem;">By {{ log.actor_name }} ({{ log.actor_role }})</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Smart Matching Engine & Claims -->
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0"><i class="bi bi-stars text-primary me-2"></i>Smart Matches</h5>
+        <span class="badge bg-primary-subtle text-primary">Opposite Type Ranked</span>
+      </div>
+      <p class="small text-muted mb-3">
+        Automatically querying opposite-type records by category, date window, and location, ranking closest keyword matches on top.
+      </p>
+
+      <div class="row g-2 mb-3">
+        <div class="col-4">
+          <select id="daysWindowSelect" class="form-select form-select-sm">
+            <option value="7">&plusmn;7 days</option>
+            <option value="14">&plusmn;14 days</option>
+            <option value="30" selected>&plusmn;30 days</option>
+            <option value="90">&plusmn;90 days</option>
+          </select>
+        </div>
+        <div class="col-4">
+          <select id="matchCategorySelect" class="form-select form-select-sm">
+            <option value="">Any Category</option>
+            {% for cat in categories %}
+              <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-4">
+          <select id="matchLocationSelect" class="form-select form-select-sm">
+            <option value="">Any Location</option>
+            {% for loc in locations %}
+              <option value="{{ loc.id }}">{{ loc.building_code }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <button type="button" id="refreshMatchesApiBtn" data-item-id="{{ item.id }}" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
+            <i class="bi bi-magic me-1"></i>Run Smart Match
+          </button>
+        </div>
+      </div>
+
+      <div id="smartMatchesContainer">
+        {% for m in smart_matches %}
+        <div class="match-card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <span class="badge {% if m.report_type == 'lost' %}badge-lost{% else %}badge-found{% endif %} me-1 text-uppercase">{{ m.report_type }}</span>
+              <span class="text-muted small fw-semibold">{{ m.reference_code }}</span>
+              <h6 class="mt-1 mb-1">
+                <a href="{{ url_for('web.item_detail', item_id=m.id) }}" class="text-dark text-decoration-none fw-semibold">
+                  {{ m.title }}
+                </a>
+              </h6>
+            </div>
+            <div class="text-end">
+              <span class="badge {% if m.match_score >= 70 %}bg-success{% elif m.match_score >= 45 %}bg-primary{% else %}bg-warning text-dark{% endif %} fs-6">
+                {{ m.match_score }}%
+              </span>
+              <div class="small text-muted">{{ m.match_level }}</div>
+            </div>
+          </div>
+          <div class="progress my-2" style="height: 6px;">
+            <div class="progress-bar {% if m.match_score >= 70 %}bg-success{% elif m.match_score >= 45 %}bg-primary{% else %}bg-warning{% endif %}" style="width: {{ m.match_score }}%"></div>
+          </div>
+          <div class="small text-muted mb-2">
+            <i class="bi bi-geo-alt me-1"></i>{{ m.location_name }} &bull; {{ m.incident_date }}
+          </div>
+          <div>
+            {% for reason in m.match_reasons %}
+              <span class="badge bg-light text-dark border me-1 mb-1">{{ reason }}</span>
+            {% endfor %}
+          </div>
+        </div>
+        {% else %}
+        <div class="alert alert-light border text-muted small mb-0">
+          No high-scoring opposite reports found yet within &plusmn;{{ match_filters.days_window }} days.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Claim Submission & Verification Card -->
+    <div class="card border-0 shadow-sm rounded-4 p-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-patch-check text-success me-2"></i>Reclaim &amp; Verification</h5>
+
+      {% if current_user %}
+        {% if current_user.id != item.user_id and item.status in ('open', 'claim_pending') %}
+          <form method="POST" action="{{ url_for('web.submit_item_claim', item_id=item.id) }}" class="mb-4">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Proof of Ownership / Discovery Details *</label>
+              <textarea name="proof_description" class="form-control form-control-sm" rows="3" placeholder="Explain where/when you lost or found this item and describe its contents..." required></textarea>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Answer Verification Clue / Distinguishing Mark</label>
+              <input type="text" name="identifying_detail" class="form-control form-control-sm" placeholder="Stickers, serial digits, lockscreen, initials..." />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Contact Phone</label>
+              <input type="text" name="contact_phone" class="form-control form-control-sm" value="{{ current_user.phone }}" />
+            </div>
+            <button type="submit" class="btn btn-success w-100 fw-semibold">
+              <i class="bi bi-shield-check me-1"></i>Submit Verification Claim
+            </button>
+          </form>
+        {% elif current_user.id == item.user_id %}
+          <p class="small text-muted mb-3">You reported this item. Review incoming ownership claims below to issue a pickup code.</p>
+        {% else %}
+          <div class="alert alert-info small mb-3">This item is currently <strong>{{ status_meta[item.status].label }}</strong>.</div>
+        {% endif %}
+
+        {% if claims %}
+          <h6 class="fw-bold border-top pt-3 mb-2">Verification Claims ({{ claims|length }})</h6>
+          {% for cl in claims %}
+          <div class="border rounded-3 p-3 mb-2 bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-semibold small">{{ cl.claim_code }} &bull; {{ cl.claimant_name }}</span>
+              <span class="badge {% if cl.status == 'approved' %}bg-info{% elif cl.status == 'completed' %}bg-success{% elif cl.status == 'rejected' %}bg-danger{% else %}bg-warning text-dark{% endif %} text-uppercase">
+                {{ cl.status }}
+              </span>
+            </div>
+            <p class="small mb-1">{{ cl.proof_description }}</p>
+            {% if cl.identifying_detail %}
+              <div class="small text-muted mb-2"><strong>Identifying Detail:</strong> {{ cl.identifying_detail }}</div>
+            {% endif %}
+
+            {% if cl.pickup_code and cl.status in ('approved', 'completed') %}
+              <div class="pickup-code-box small mb-2">
+                Pickup Code: <strong class="fs-6">{{ cl.pickup_code }}</strong>
+              </div>
+            {% endif %}
+
+            {% if can_manage and cl.status == 'pending' %}
+              <div class="d-flex gap-2 mt-2">
+                <form method="POST" action="{{ url_for('web.verify_item_claim', claim_id=cl.id) }}" class="flex-grow-1">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                  <input type="hidden" name="action" value="approve" />
+                  <button type="submit" class="btn btn-success btn-sm w-100">Approve &amp; Issue Code</button>
+                </form>
+                <form method="POST" action="{{ url_for('web.verify_item_claim', claim_id=cl.id) }}" class="flex-grow-1">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                  <input type="hidden" name="action" value="reject" />
+                  <button type="submit" class="btn btn-outline-danger btn-sm w-100">Reject</button>
+                </form>
+              </div>
+            {% elif can_manage and cl.status == 'approved' %}
+              <form method="POST" action="{{ url_for('web.verify_item_claim', claim_id=cl.id) }}" class="mt-2">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="complete" />
+                <button type="submit" class="btn btn-primary btn-sm w-100">Confirm Handover Completed</button>
+              </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        {% endif %}
+      {% else %}
+        <div class="alert alert-light border small mb-0">
+          <a href="{{ url_for('web.login', next=request.path) }}" class="fw-semibold">Sign in</a> with your campus account to submit a claim or verify ownership.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

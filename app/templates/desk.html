@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Security Verification Desk | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <div>
+    <h2 class="fw-bold mb-1"><i class="bi bi-shield-check text-primary me-2"></i>Staff &amp; Security Verification Desk</h2>
+    <p class="text-muted small mb-0">Inspect ownership claims side-by-side against private verification clues and complete secure campus handovers.</p>
+  </div>
+  <span class="badge bg-dark px-3 py-2">{{ current_user.role|upper }} ACCESS</span>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="stat-card p-3">
+      <div class="small text-muted">Total Logged</div>
+      <div class="fs-3 fw-bold">{{ stats.total_items }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-card p-3">
+      <div class="small text-muted">Pending Claims</div>
+      <div class="fs-3 fw-bold text-warning">{{ stats.pending_claims }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-card p-3">
+      <div class="small text-muted">Verified / Reclaimed</div>
+      <div class="fs-3 fw-bold text-success">{{ stats.resolved_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-card p-3">
+      <div class="small text-muted">Recovery Rate</div>
+      <div class="fs-3 fw-bold text-primary">{{ stats.recovery_rate }}%</div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+  <h5 class="fw-bold mb-3">Claim Verification Queue ({{ claims|length }})</h5>
+  {% for cl in claims %}
+  <div class="border rounded-3 p-3 mb-3 {% if cl.status == 'pending' %}bg-warning-subtle bg-opacity-25 border-warning-subtle{% else %}bg-light{% endif %}">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+      <div>
+        <span class="badge bg-dark me-1">{{ cl.claim_code }}</span>
+        <a href="{{ url_for('web.item_detail', item_id=cl.item_id) }}" class="fw-bold text-decoration-none">
+          {{ cl.item_title }} ({{ cl.item_reference_code }})
+        </a>
+        <div class="small text-muted mt-1">
+          Claimant: <strong>{{ cl.claimant_name }}</strong> ({{ cl.claimant_campus_id }}, {{ cl.claimant_email }})
+        </div>
+      </div>
+      <span class="badge {% if cl.status == 'pending' %}bg-warning text-dark{% elif cl.status == 'approved' %}bg-info{% elif cl.status == 'completed' %}bg-success{% else %}bg-danger{% endif %} text-uppercase px-3 py-2">
+        {{ cl.status }}
+      </span>
+    </div>
+
+    <div class="row g-3 my-2">
+      <div class="col-md-6">
+        <div class="bg-white border rounded-3 p-2 h-100">
+          <div class="small fw-semibold text-primary">Claimant Proof &amp; Detail</div>
+          <div class="small">{{ cl.proof_description }}</div>
+          {% if cl.identifying_detail %}
+            <div class="small text-muted mt-1"><strong>Clue Answer:</strong> {{ cl.identifying_detail }}</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="bg-white border rounded-3 p-2 h-100">
+          <div class="small fw-semibold text-danger">Private Reporter Clue</div>
+          <div class="small">{{ cl.item_secret_clue or 'No private clue recorded.' }}</div>
+          {% if cl.pickup_code %}
+            <div class="pickup-code-box small mt-2">Pickup Code: <strong>{{ cl.pickup_code }}</strong></div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% if cl.status == 'pending' %}
+    <div class="row g-2 mt-2">
+      <div class="col-md-6">
+        <form method="POST" action="{{ url_for('web.verify_item_claim', claim_id=cl.id) }}" class="d-flex gap-2">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="action" value="approve" />
+          <input type="hidden" name="next" value="{{ url_for('web.verification_desk') }}" />
+          <input type="text" name="reviewer_notes" class="form-control form-control-sm" placeholder="Approval note (optional)" />
+          <button type="submit" class="btn btn-success btn-sm text-nowrap">Approve Claim</button>
+        </form>
+      </div>
+      <div class="col-md-6">
+        <form method="POST" action="{{ url_for('web.verify_item_claim', claim_id=cl.id) }}" class="d-flex gap-2">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="action" value="reject" />
+          <input type="hidden" name="next" value="{{ url_for('web.verification_desk') }}" />
+          <input type="text" name="reviewer_notes" class="form-control form-control-sm" placeholder="Reason for rejection" />
+          <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Reject</button>
+        </form>
+      </div>
+    </div>
+    {% elif cl.status == 'approved' %}
+    <form method="POST" action="{{ url_for('web.verify_item_claim', claim_id=cl.id) }}" class="mt-2">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="action" value="complete" />
+      <input type="hidden" name="next" value="{{ url_for('web.verification_desk') }}" />
+      <button type="submit" class="btn btn-primary btn-sm">Confirm ID &amp; Pickup Code Handover Complete</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="text-muted small mb-0">No claims in queue right now.</p>
+  {% endfor %}
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 p-4">
+  <h5 class="fw-bold mb-3">Recent Campus Item Registry</h5>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Ref</th>
+          <th>Type</th>
+          <th>Title</th>
+          <th>Location</th>
+          <th>Date</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in recent_items %}
+        <tr>
+          <td class="fw-semibold">{{ item.reference_code }}</td>
+          <td><span class="badge {% if item.report_type == 'lost' %}badge-lost{% else %}badge-found{% endif %} text-uppercase">{{ item.report_type }}</span></td>
+          <td>{{ item.title }}</td>
+          <td>{{ item.location_name }}</td>
+          <td>{{ item.incident_date }}</td>
+          <td><span class="badge bg-{{ status_meta[item.status].badge }}">{{ status_meta[item.status].label }}</span></td>
+          <td class="text-end"><a href="{{ url_for('web.item_detail', item_id=item.id) }}" class="btn btn-sm btn-outline-primary">Open</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

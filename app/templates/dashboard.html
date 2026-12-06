@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <div>
+    <h2 class="fw-bold mb-1">Welcome, {{ current_user.full_name }}</h2>
+    <p class="text-muted small mb-0">
+      {{ current_user.campus_id }} &bull; {{ current_user.department or 'Campus Member' }} &bull;
+      <span class="badge bg-primary-subtle text-primary text-uppercase">{{ current_user.role }}</span>
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('web.report_item', type='lost') }}" class="btn btn-outline-danger btn-sm">+ Report Lost</a>
+    <a href="{{ url_for('web.report_item', type='found') }}" class="btn btn-success btn-sm">+ Report Found</a>
+  </div>
+</div>
+
+<!-- Notifications -->
+<div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">
+      <i class="bi bi-bell me-2 text-primary"></i>Match &amp; Claim Alerts
+      {% if unread_notifications > 0 %}
+        <span class="badge bg-danger ms-1">{{ unread_notifications }} unread</span>
+      {% endif %}
+    </h5>
+    {% if unread_notifications > 0 %}
+    <form method="POST" action="{{ url_for('web.read_notifications') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Mark All Read</button>
+    </form>
+    {% endif %}
+  </div>
+  {% for n in notifications %}
+    <div class="p-3 rounded-3 mb-2 border {% if not n.is_read %}bg-primary-subtle border-primary-subtle{% else %}bg-light{% endif %}">
+      <div class="d-flex justify-content-between align-items-center">
+        <strong class="small">{{ n.title }}</strong>
+        <span class="text-muted" style="font-size: 0.76rem;">{{ n.created_at }}</span>
+      </div>
+      <div class="small text-secondary mt-1">{{ n.message }}</div>
+      {% if n.item_id %}
+        <a href="{{ url_for('web.item_detail', item_id=n.item_id) }}" class="small fw-semibold text-decoration-none">Open Item &rarr;</a>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="text-muted small mb-0">No alerts yet. Smart match and claim notifications will appear here.</p>
+  {% endfor %}
+</div>
+
+<div class="row g-4">
+  <!-- My Reported Items -->
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+      <h5 class="fw-bold mb-3"><i class="bi bi-box-seam me-2 text-primary"></i>My Reported Items ({{ my_items|length }})</h5>
+      {% for item in my_items %}
+        <div class="border rounded-3 p-3 mb-2">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <span class="badge {% if item.report_type == 'lost' %}badge-lost{% else %}badge-found{% endif %} text-uppercase me-1">{{ item.report_type }}</span>
+              <span class="small text-muted">{{ item.reference_code }}</span>
+              <h6 class="fw-bold mt-1 mb-1">
+                <a href="{{ url_for('web.item_detail', item_id=item.id) }}" class="text-dark text-decoration-none">{{ item.title }}</a>
+              </h6>
+              <div class="small text-muted">{{ item.location_name }} &bull; {{ item.incident_date }}</div>
+            </div>
+            <div class="text-end">
+              <span class="badge bg-{{ status_meta[item.status].badge }}">{{ status_meta[item.status].label }}</span>
+              {% if item.match_count > 0 %}
+                <div class="small text-primary fw-semibold mt-1">{{ item.match_count }} smart match(es)</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">You haven't reported any items yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Claims -->
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-clipboard-check me-2 text-success"></i>My Submitted Claims ({{ submitted_claims|length }})</h5>
+      {% for cl in submitted_claims %}
+        <div class="border rounded-3 p-3 mb-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="fw-semibold small">{{ cl.claim_code }} &bull; <a href="{{ url_for('web.item_detail', item_id=cl.item_id) }}">{{ cl.item_title }}</a></span>
+            <span class="badge {% if cl.status == 'approved' %}bg-info{% elif cl.status == 'completed' %}bg-success{% elif cl.status == 'rejected' %}bg-danger{% else %}bg-warning text-dark{% endif %} text-uppercase">{{ cl.status }}</span>
+          </div>
+          <div class="small text-muted">{{ cl.proof_description[:95] }}</div>
+          {% if cl.pickup_code and cl.status in ('approved', 'completed') %}
+            <div class="pickup-code-box small mt-2">Security Pickup Code: <strong>{{ cl.pickup_code }}</strong></div>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">No claims submitted yet.</p>
+      {% endfor %}
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 p-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-shield-exclamation me-2 text-warning"></i>Incoming Claims to Review ({{ incoming_claims|length }})</h5>
+      {% for cl in incoming_claims[:5] %}
+        <div class="border rounded-3 p-3 mb-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="fw-semibold small">{{ cl.claim_code }} &bull; {{ cl.claimant_name }}</span>
+            <span class="badge bg-secondary text-uppercase">{{ cl.status }}</span>
+          </div>
+          <div class="small mb-2">Item: <a href="{{ url_for('web.item_detail', item_id=cl.item_id) }}" class="fw-semibold">{{ cl.item_title }}</a></div>
+          <a href="{{ url_for('web.item_detail', item_id=cl.item_id) }}" class="btn btn-outline-primary btn-sm">Inspect &amp; Verify</a>
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">No incoming claims awaiting your verification.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

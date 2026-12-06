@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Register | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card border-0 shadow-sm rounded-4 p-4">
+      <h3 class="fw-bold mb-1">Create Campus Account</h3>
+      <p class="text-muted small mb-4">Register with your student roll number or staff ID to report and reclaim items securely.</p>
+
+      <form method="POST" action="{{ url_for('web.register') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Full Name *</label>
+            <input type="text" name="full_name" class="form-control" value="{{ form.get('full_name', '') }}" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Role *</label>
+            <select name="role" class="form-select">
+              <option value="student" {% if form.get('role', 'student') == 'student' %}selected{% endif %}>Student</option>
+              <option value="staff" {% if form.get('role') == 'staff' %}selected{% endif %}>Staff / Faculty</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Campus Email *</label>
+            <input type="email" name="email" class="form-control" value="{{ form.get('email', '') }}" placeholder="name@campus.edu" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Roll Number / Staff ID *</label>
+            <input type="text" name="campus_id" class="form-control" value="{{ form.get('campus_id', '') }}" placeholder="e.g. 2400971520105" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Department</label>
+            <input type="text" name="department" class="form-control" value="{{ form.get('department', '') }}" placeholder="e.g. CSE (AI)" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Phone (Optional)</label>
+            <input type="text" name="phone" class="form-control" value="{{ form.get('phone', '') }}" placeholder="+91-XXXXXXXXXX" />
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Password (min 6 characters) *</label>
+            <input type="password" name="password" class="form-control" minlength="6" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold py-2 mt-4">
+          <i class="bi bi-person-plus me-1"></i>Register Account
+        </button>
+      </form>
+
+      <div class="text-center mt-3 small">
+        Already registered? <a href="{{ url_for('web.login') }}" class="fw-semibold">Sign in here</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}REST API &amp; Architecture | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h2 class="fw-bold mb-1"><i class="bi bi-braces text-primary me-2"></i>REST API &amp; Smart Matching Architecture</h2>
+  <p class="text-muted small mb-0">Explore the backend REST endpoints powering item logging, smart matching, status tracking, and claim verification.</p>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+      <h5 class="fw-bold mb-3">Available REST Endpoints</h5>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small">
+          <thead class="table-light">
+            <tr>
+              <th>Method</th>
+              <th>Endpoint</th>
+              <th>Purpose</th>
+              <th>Test</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge bg-success">GET</span></td>
+              <td><code>/api/health</code></td>
+              <td>SQLite &amp; app health status</td>
+              <td><button class="btn btn-outline-primary btn-sm py-0" data-api-try="/api/health">Try</button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-success">GET</span></td>
+              <td><code>/api/stats</code></td>
+              <td>Portal summary &amp; category metrics</td>
+              <td><button class="btn btn-outline-primary btn-sm py-0" data-api-try="/api/stats">Try</button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-success">GET</span></td>
+              <td><code>/api/items?q=charger</code></td>
+              <td>Filter by category, date range, location &amp; rank keywords</td>
+              <td><button class="btn btn-outline-primary btn-sm py-0" data-api-try="/api/items?q=charger">Try</button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-primary">POST</span></td>
+              <td><code>/api/items</code></td>
+              <td>Log lost/found item &amp; compute smart matches (Auth)</td>
+              <td><span class="text-muted">Auth</span></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-success">GET</span></td>
+              <td><code>/api/items/1/matches</code></td>
+              <td>Ranked opposite-type matches with score breakdown</td>
+              <td><button class="btn btn-outline-primary btn-sm py-0" data-api-try="/api/items/1/matches">Try</button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-warning text-dark">PATCH</span></td>
+              <td><code>/api/items/&lt;id&gt;/status</code></td>
+              <td>Update item lifecycle status &amp; append audit log (Auth)</td>
+              <td><span class="text-muted">Auth</span></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-primary">POST</span></td>
+              <td><code>/api/claims</code></td>
+              <td>Submit ownership verification claim (Auth)</td>
+              <td><span class="text-muted">Auth</span></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-warning text-dark">PATCH</span></td>
+              <td><code>/api/claims/&lt;id&gt;/verify</code></td>
+              <td>Approve/reject/complete claim &amp; generate pickup code (Auth)</td>
+              <td><span class="text-muted">Auth</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 p-4">
+      <h5 class="fw-bold mb-2">Smart Matching Scoring Model (0&ndash;100)</h5>
+      <ul class="small text-secondary mb-0">
+        <li><strong>Keyword &amp; Attribute Similarity (45 pts):</strong> Stop-word filtering, singularization, field weighting (title 2.4x, brand 2.0x, color 1.6x, description 1.0x), Jaccard overlap, and fuzzy typo tolerance.</li>
+        <li><strong>Category Match (25 pts):</strong> Exact category match (25 pts) or related campus category (10 pts).</li>
+        <li><strong>Location Proximity (15 pts):</strong> Exact campus block (15 pts), same zone (9 pts), or adjacent transit zone (4 pts).</li>
+        <li><strong>Date Proximity (15 pts):</strong> Smooth decay within the configured date window (&plusmn;7 to &plusmn;90 days) with temporal consistency boost.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0">Live Response Viewer</h5>
+        <span id="apiTryUrl" class="badge bg-light text-dark border">Click any Try button</span>
+      </div>
+      <pre id="apiTryOutput" class="code-snippet mb-0" style="min-height: 360px; max-height: 520px;">{
+  "hint": "Click 'Try' on any GET endpoint to inspect live SQLite JSON output."
+}</pre>
+    </div>
+  </div>
+</div>
+{% endblock %}

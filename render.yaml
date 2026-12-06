@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: smart-campus-lost-and-found
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 2
+    healthCheckPath: /api/health
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: AUTO_SEED_DEMO
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CAMPUS_NAME
+        value: Smart Campus Lost & Found

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Search Items | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h2 class="fw-bold mb-1">Search &amp; Smart Filter</h2>
+    <p class="text-muted small mb-0">Filter SQLite campus records by category, date range, and location—closest keyword matches rank first.</p>
+  </div>
+  <a href="{{ url_for('web.report_item') }}" class="btn btn-primary">
+    <i class="bi bi-plus-circle me-1"></i>Report Lost / Found
+  </a>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 p-3 p-md-4 mb-4">
+  <form method="GET" action="{{ url_for('web.search') }}" class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold">Keywords or Reference Code</label>
+      <input type="text" name="q" class="form-control" value="{{ filters.q }}" placeholder="e.g. Dell charger, Casio, LF-2026-0001" />
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold">Report Type</label>
+      <select name="type" class="form-select">
+        <option value="">All Types</option>
+        <option value="lost" {% if filters.type == 'lost' %}selected{% endif %}>Lost</option>
+        <option value="found" {% if filters.type == 'found' %}selected{% endif %}>Found</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small fw-semibold">Category</label>
+      <select name="category_id" class="form-select">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if filters.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Campus Location</label>
+      <select name="location_id" class="form-select">
+        <option value="">All Locations</option>
+        {% for loc in locations %}
+          <option value="{{ loc.id }}" {% if filters.location_id == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold">Date From</label>
+      <input type="date" name="date_from" class="form-control" value="{{ filters.date_from }}" />
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold">Date To</label>
+      <input type="date" name="date_to" class="form-control" value="{{ filters.date_to }}" />
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small fw-semibold">Status</label>
+      <select name="status" class="form-select">
+        <option value="">Any Status</option>
+        {% for key, meta in status_meta.items() %}
+          <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ meta.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold">Sort By</label>
+      <select name="sort" class="form-select">
+        <option value="smart" {% if filters.sort == 'smart' %}selected{% endif %}>Smart Relevance</option>
+        <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest First</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex align-items-end gap-2">
+      <button type="submit" class="btn btn-primary flex-grow-1 fw-semibold">
+        <i class="bi bi-funnel me-1"></i>Apply
+      </button>
+      <a href="{{ url_for('web.search') }}" class="btn btn-outline-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <span class="text-muted small">
+    Showing <strong>{{ items|length }}</strong> of <strong>{{ total }}</strong> matching record(s)
+    {% if filters.q %} for "<strong>{{ filters.q }}</strong>"{% endif %}
+  </span>
+</div>
+
+<div class="row g-3">
+  {% for item in items %}
+  <div class="col-md-6 col-lg-4">
+    <div class="item-card h-100 d-flex flex-column">
+      <div class="item-thumb">
+        {% if item.image_path %}
+          <img src="{{ url_for('web.uploaded_file', filename=item.image_path) }}" alt="{{ item.title }}" />
+        {% else %}
+          <i class="bi {{ item.category_icon }} item-thumb-icon"></i>
+        {% endif %}
+        <span class="badge {% if item.report_type == 'lost' %}badge-lost{% else %}badge-found{% endif %} position-absolute top-0 start-0 m-2 text-uppercase">
+          {{ item.report_type }}
+        </span>
+        <span class="badge bg-{{ status_meta[item.status].badge }} position-absolute top-0 end-0 m-2">
+          {{ status_meta[item.status].label }}
+        </span>
+      </div>
+      <div class="p-3 d-flex flex-column flex-grow-1">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="small text-muted fw-semibold">{{ item.reference_code }}</span>
+          {% if item.relevance_score is defined %}
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+              {{ item.relevance_score }}% match
+            </span>
+          {% endif %}
+        </div>
+        <h6 class="fw-bold mb-1">
+          <a href="{{ url_for('web.item_detail', item_id=item.id) }}" class="text-dark text-decoration-none stretched-link">
+            {{ item.title }}
+          </a>
+        </h6>
+        <p class="small text-muted mb-2 flex-grow-1">{{ item.description[:105] }}{% if item.description|length > 105 %}...{% endif %}</p>
+        {% if item.matched_keywords %}
+          <div class="mb-2">
+            {% for kw in item.matched_keywords %}
+              <span class="badge bg-light text-dark border">{{ kw }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <div class="border-top pt-2 small text-muted d-flex justify-content-between">
+          <span><i class="bi bi-geo-alt me-1"></i>{{ item.location_name }}</span>
+          <span><i class="bi bi-calendar3 me-1"></i>{{ item.incident_date }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center">
+      <i class="bi bi-search fs-1 text-muted mb-2"></i>
+      <h5 class="fw-bold">No items matched those filters</h5>
+      <p class="text-muted small mb-3">Try broadening your date range, clearing the location filter, or using fewer keywords.</p>
+      <div>
+        <a href="{{ url_for('web.search') }}" class="btn btn-outline-primary btn-sm">Clear Filters</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

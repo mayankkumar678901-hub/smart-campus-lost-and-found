@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Report Item | {{ campus_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+        <div>
+          <h2 class="fw-bold mb-1">Report a Lost or Found Item</h2>
+          <p class="text-muted small mb-0">Once submitted, our Smart Matching Algorithm immediately checks opposite-type records across category, date range, and location.</p>
+        </div>
+      </div>
+
+      <form method="POST" action="{{ url_for('web.report_item') }}" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold small d-block">Report Type *</label>
+          <div class="btn-group report-type-toggle w-100" role="group">
+            <input type="radio" class="btn-check" name="report_type" id="typeLost" value="lost" {% if form.get('report_type', default_type) == 'lost' %}checked{% endif %} />
+            <label class="btn btn-outline-danger py-2 fw-semibold" for="typeLost">
+              <i class="bi bi-exclamation-circle me-1"></i>I Lost an Item
+            </label>
+
+            <input type="radio" class="btn-check" name="report_type" id="typeFound" value="found" {% if form.get('report_type', default_type) == 'found' %}checked{% endif %} />
+            <label class="btn btn-outline-success py-2 fw-semibold" for="typeFound">
+              <i class="bi bi-check2-circle me-1"></i>I Found an Item
+            </label>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label class="form-label fw-semibold small">Item Title *</label>
+            <input type="text" name="title" class="form-control" value="{{ form.get('title', '') }}" placeholder="e.g. Black Dell 65W Laptop Charger or Casio Calculator" required />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold small">Incident Date *</label>
+            <input type="date" name="incident_date" class="form-control" value="{{ form.get('incident_date', today) }}" required />
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Category *</label>
+            <select name="category_id" class="form-select" required>
+              <option value="">Select a category...</option>
+              {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if form.get('category_id')|string == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Campus Location *</label>
+            <select name="location_id" class="form-select" required>
+              <option value="">Select building or zone...</option>
+              {% for loc in locations %}
+                <option value="{{ loc.id }}" {% if form.get('location_id')|string == loc.id|string %}selected{% endif %}>{{ loc.name }} ({{ loc.building_code }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold small">Specific Room / Spot</label>
+            <input type="text" name="location_detail" class="form-control" value="{{ form.get('location_detail', '') }}" placeholder="e.g. Room 304, Table 12" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold small">Brand / Model</label>
+            <input type="text" name="brand_or_model" class="form-control" value="{{ form.get('brand_or_model', '') }}" placeholder="e.g. Dell, Casio, boAt" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold small">Primary Color</label>
+            <input type="text" name="color" class="form-control" value="{{ form.get('color', '') }}" placeholder="e.g. Black, Navy Blue" />
+          </div>
+
+          <div class="col-12">
+            <label class="form-label fw-semibold small">Detailed Description *</label>
+            <textarea name="description" class="form-control" rows="3" placeholder="Describe distinguishing marks, accessories, stickers, or context when lost/found..." required>{{ form.get('description', '') }}</textarea>
+          </div>
+
+          <div class="col-md-7">
+            <label class="form-label fw-semibold small">
+              Private Verification Clue <span class="badge bg-secondary-subtle text-dark ms-1">Hidden from Public</span>
+            </label>
+            <input type="text" name="secret_clue" class="form-control" value="{{ form.get('secret_clue', '') }}" placeholder="e.g. Lockscreen photo, engraved initials, serial suffix" />
+            <div class="form-text">Only visible to you and Campus Security Staff to verify legitimate claims.</div>
+          </div>
+
+          <div class="col-md-5">
+            <label class="form-label fw-semibold small">Item Photo (Optional, PNG/JPG/WEBP &le; 5MB)</label>
+            <input type="file" id="itemImageInput" name="image" class="form-control" accept=".png,.jpg,.jpeg,.webp" />
+          </div>
+
+          <div class="col-12">
+            <div id="itemImagePreview" class="image-preview-box p-3">
+              <span class="text-muted small"><i class="bi bi-image me-1"></i>Photo preview will appear here</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-4">
+          <a href="{{ url_for('web.search') }}" class="btn btn-outline-secondary px-4">Cancel</a>
+          <button type="submit" class="btn btn-primary px-4 fw-semibold">
+            <i class="bi bi-send-check me-1"></i>Submit Report &amp; Find Matches
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

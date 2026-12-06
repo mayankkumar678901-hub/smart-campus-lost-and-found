@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Smart Campus Lost &amp; Found Platform{% endblock %}
+
+{% block content %}
+<section class="hero-campus p-4 p-lg-5 mb-4">
+  <div class="row align-items-center g-4">
+    <div class="col-lg-7">
+      <span class="badge bg-primary bg-opacity-25 border border-primary border-opacity-50 text-white mb-3 px-3 py-2">
+        <i class="bi bi-stars me-1"></i>Smart Matching &amp; Verified Campus Handover
+      </span>
+      <h1 class="display-5 fw-bold mb-3">
+        Reconnect Misplaced Campus Items Faster.
+      </h1>
+      <p class="lead text-white-50 mb-4">
+        Report lost or found belongings across classrooms, labs, libraries, and hostels. Our backend smart matching engine queries SQLite records by category, date range, and campus location—ranking closest keyword matches right at the top.
+      </p>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('web.report_item', type='lost') }}" class="btn btn-danger btn-lg px-4">
+          <i class="bi bi-exclamation-circle me-2"></i>Report Lost Item
+        </a>
+        <a href="{{ url_for('web.report_item', type='found') }}" class="btn btn-success btn-lg px-4">
+          <i class="bi bi-check2-circle me-2"></i>Report Found Item
+        </a>
+        <a href="{{ url_for('web.search') }}" class="btn btn-outline-light btn-lg px-4">
+          <i class="bi bi-search me-2"></i>Browse All
+        </a>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="hero-search-card p-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-funnel me-2 text-primary"></i>Quick Smart Search</h5>
+        <form action="{{ url_for('web.search') }}" method="GET">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Item Keywords</label>
+            <input type="text" name="q" class="form-control" placeholder="e.g. Dell charger, Casio calculator, ID card..." />
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Type</label>
+              <select name="type" class="form-select">
+                <option value="">All Reports</option>
+                <option value="lost">Lost Items</option>
+                <option value="found">Found Items</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Category</label>
+              <select name="category_id" class="form-select">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                  <option value="{{ cat.id }}">{{ cat.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Campus Location</label>
+            <select name="location_id" class="form-select">
+              <option value="">All Campus Locations</option>
+              {% for loc in locations %}
+                <option value="{{ loc.id }}">{{ loc.name }} ({{ loc.building_code }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-semibold">
+            <i class="bi bi-search me-1"></i>Search &amp; Rank Matches
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="stat-card p-3 h-100">
+      <div class="text-muted small fw-semibold">Total Logged Items</div>
+      <div class="fs-2 fw-bold mt-1">{{ stats.total_items }}</div>
+      <div class="small text-primary"><i class="bi bi-database me-1"></i>Tracked in SQLite</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="stat-card p-3 h-100">
+      <div class="text-muted small fw-semibold">Active Lost / Found</div>
+      <div class="fs-2 fw-bold mt-1">{{ stats.open_count + stats.claim_pending_count }}</div>
+      <div class="small text-danger"><i class="bi bi-broadcast me-1"></i>{{ stats.lost_count }} Lost &bull; {{ stats.found_count }} Found</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="stat-card p-3 h-100">
+      <div class="text-muted small fw-semibold">Pending Claims</div>
+      <div class="fs-2 fw-bold mt-1">{{ stats.pending_claims }}</div>
+      <div class="small text-warning"><i class="bi bi-shield-check me-1"></i>Awaiting Verification</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="stat-card p-3 h-100">
+      <div class="text-muted small fw-semibold">Verified &amp; Reclaimed</div>
+      <div class="fs-2 fw-bold mt-1">{{ stats.resolved_count }}</div>
+      <div class="small text-success"><i class="bi bi-graph-up-arrow me-1"></i>{{ stats.recovery_rate }}% Recovery Rate</div>
+    </div>
+  </div>
+</section>
+
+<section class="mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h5 class="fw-bold mb-0">Browse by Category</h5>
+    <a href="{{ url_for('web.search') }}" class="small text-decoration-none">View all items &rarr;</a>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% for cat in categories %}
+      <a href="{{ url_for('web.search', category_id=cat.id) }}" class="category-pill">
+        <i class="bi {{ cat.icon }} text-primary"></i>
+        <span>{{ cat.name }}</span>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="fw-bold mb-0"><span class="text-danger"><i class="bi bi-exclamation-diamond me-1"></i></span>Recent Lost Items</h4>
+      <a href="{{ url_for('web.search', type='lost') }}" class="btn btn-sm btn-outline-danger">View All Lost</a>
+    </div>
+    <div class="row g-3">
+      {% for item in recent_lost %}
+      <div class="col-sm-6">
+        <div class="item-card h-100 d-flex flex-column">
+          <div class="item-thumb">
+            {% if item.image_path %}
+              <img src="{{ url_for('web.uploaded_file', filename=item.image_path) }}" alt="{{ item.title }}" />
+            {% else %}
+              <i class="bi {{ item.category_icon }} item-thumb-icon"></i>
+            {% endif %}
+            <span class="badge badge-lost position-absolute top-0 start-0 m-2">LOST</span>
+            <span class="badge bg-{{ status_meta[item.status].badge }} position-absolute top-0 end-0 m-2">
+              {{ status_meta[item.status].label }}
+            </span>
+          </div>
+          <div class="p-3 d-flex flex-column flex-grow-1">
+            <div class="small text-muted mb-1">{{ item.reference_code }} &bull; {{ item.incident_date }}</div>
+            <h6 class="fw-bold mb-1">
+              <a href="{{ url_for('web.item_detail', item_id=item.id) }}" class="text-dark text-decoration-none stretched-link">
+                {{ item.title }}
+              </a>
+            </h6>
+            <p class="small text-muted mb-2 flex-grow-1">{{ item.description[:85] }}{% if item.description|length > 85 %}...{% endif %}</p>
+            <div class="small text-secondary"><i class="bi bi-geo-alt me-1"></i>{{ item.location_name }}</div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12"><div class="alert alert-light border">No lost items logged yet.</div></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="fw-bold mb-0"><span class="text-success"><i class="bi bi-check-circle me-1"></i></span>Recent Found Items</h4>
+      <a href="{{ url_for('web.search', type='found') }}" class="btn btn-sm btn-outline-success">View All Found</a>
+    </div>
+    <div class="row g-3">
+      {% for item in recent_found %}
+      <div class="col-sm-6">
+        <div class="item-card h-100 d-flex flex-column">
+          <div class="item-thumb">
+            {% if item.image_path %}
+              <img src="{{ url_for('web.uploaded_file', filename=item.image_path) }}" alt="{{ item.title }}" />
+            {% else %}
+              <i class="bi {{ item.category_icon }} item-thumb-icon"></i>
+            {% endif %}
+            <span class="badge badge-found position-absolute top-0 start-0 m-2">FOUND</span>
+            <span class="badge bg-{{ status_meta[item.status].badge }} position-absolute top-0 end-0 m-2">
+              {{ status_meta[item.status].label }}
+            </span>
+          </div>
+          <div class="p-3 d-flex flex-column flex-grow-1">
+            <div class="small text-muted mb-1">{{ item.reference_code }} &bull; {{ item.incident_date }}</div>
+            <h6 class="fw-bold mb-1">
+              <a href="{{ url_for('web.item_detail', item_id=item.id) }}" class="text-dark text-decoration-none stretched-link">
+                {{ item.title }}
+              </a>
+            </h6>
+            <p class="small text-muted mb-2 flex-grow-1">{{ item.description[:85] }}{% if item.description|length > 85 %}...{% endif %}</p>
+            <div class="small text-secondary"><i class="bi bi-geo-alt me-1"></i>{{ item.location_name }}</div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12"><div class="alert alert-light border">No found items logged yet.</div></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="card border-0 shadow-sm rounded-4 p-4">
+  <h5 class="fw-bold mb-3"><i class="bi bi-cpu me-2 text-primary"></i>How Our Smart Matching &amp; Claim Verification Works</h5>
+  <div class="row g-3">
+    <div class="col-md-4">
+      <div class="p-3 rounded-3 bg-light h-100">
+        <div class="fw-bold text-primary mb-1">1. Log with Private Clue</div>
+        <p class="small text-muted mb-0">Students or staff log item details, campus zone, date, optional photo, and a hidden verification clue kept private from public search.</p>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="p-3 rounded-3 bg-light h-100">
+        <div class="fw-bold text-primary mb-1">2. Smart Ranked Matching</div>
+        <p class="small text-muted mb-0">Our matching engine scores opposite-type records across weighted keywords (45%), category (25%), location proximity (15%), and date range (15%).</p>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="p-3 rounded-3 bg-light h-100">
+        <div class="fw-bold text-primary mb-1">3. Claim &amp; Pickup Code</div>
+        <p class="small text-muted mb-0">Claimants submit proof of ownership. Staff or finders verify claims and issue a unique pickup code (e.g., <code>PKP-7X4K9B</code>) for safe handover.</p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
