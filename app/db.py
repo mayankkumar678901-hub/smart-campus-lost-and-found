@@ -249,44 +249,44 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
 
     demo_users = [
         (
-            "Mayank Kumar",
-            "mayank.student@campus.edu",
-            "2400971520105",
+            "Aarav Khanna",
+            "aarav.demo@campus.edu",
+            "GCET-DEMO-101",
             gcet_id,
             "student",
             "CSE (Artificial Intelligence)",
-            "+91-9675357312",
-            generate_password_hash("Student@123"),
+            "+91-9000010001",
+            generate_password_hash("DemoStudent@2026"),
         ),
         (
-            "Ananya Sharma",
-            "ananya.student@campus.edu",
-            "2400971520042",
+            "Priya Nair",
+            "priya.demo@campus.edu",
+            "GCET-DEMO-102",
             gcet_id,
             "student",
             "Computer Science & Engineering",
-            "+91-9811223344",
-            generate_password_hash("Student@123"),
+            "+91-9000010002",
+            generate_password_hash("DemoStudent@2026"),
         ),
         (
-            "Prof. Rajesh Verma",
-            "rajesh.staff@campus.edu",
-            "STF-CSE-108",
+            "Dr. Vikram Singh",
+            "vikram.staff@campus.edu",
+            "STF-DEMO-201",
             gcet_id,
             "staff",
             "Department of CSE (AI)",
-            "+91-9876543210",
-            generate_password_hash("Staff@123"),
+            "+91-9000020001",
+            generate_password_hash("DemoStaff@2026"),
         ),
         (
-            "Campus Security Desk",
-            "security.admin@campus.edu",
-            "ADM-SEC-001",
+            "Security Helpdesk",
+            "desk.admin@campus.edu",
+            "ADM-DEMO-001",
             gcet_id,
             "admin",
             "Central Security & Lost Property Office",
-            "+91-9000112233",
-            generate_password_hash("Admin@123"),
+            "+91-9000030001",
+            generate_password_hash("DemoAdmin@2026"),
         ),
         (
             "Rohan Mehta",
@@ -295,8 +295,8 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
             dtu_id,
             "student",
             "Computer Engineering",
-            "+91-9818001122",
-            generate_password_hash("Student@123"),
+            "+91-9000040001",
+            generate_password_hash("DemoStudent@2026"),
         ),
         (
             "Sneha Kapoor",
@@ -305,8 +305,8 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
             bu_id,
             "student",
             "School of CS Engineering",
-            "+91-9899007766",
-            generate_password_hash("Student@123"),
+            "+91-9000050001",
+            generate_password_hash("DemoStudent@2026"),
         ),
     ]
 
@@ -338,7 +338,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         # GCET Pair 1: Black Dell 65W Laptop Charger
         (
             "LF-2026-0001",
-            users["mayank.student@campus.edu"],
+            users["aarav.demo@campus.edu"],
             gcet_id,
             "lost",
             "Black Dell 65W USB-C Laptop Charger",
@@ -349,12 +349,12 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
             d(2),
             "Black",
             "Dell 65W USB-C",
-            "Has a small silver initials sticker MK near the plug",
+            "Has a small silver initials sticker AK near the plug",
             "open",
         ),
         (
             "LF-2026-0002",
-            users["rajesh.staff@campus.edu"],
+            users["vikram.staff@campus.edu"],
             gcet_id,
             "found",
             "Dell USB-C Laptop Power Adapter (Black)",
@@ -365,13 +365,13 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
             d(1),
             "Black",
             "Dell 65W Type-C",
-            "Blue velcro wrap and tiny silver sticker MK on adapter",
+            "Blue velcro wrap and tiny silver sticker AK on adapter",
             "open",
         ),
         # GCET Pair 2: Casio Scientific Calculator
         (
             "LF-2026-0003",
-            users["ananya.student@campus.edu"],
+            users["priya.demo@campus.edu"],
             gcet_id,
             "lost",
             "Casio fx-991ES Plus Scientific Calculator",
@@ -382,12 +382,12 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
             d(3),
             "Silver / Grey",
             "Casio fx-991ES Plus",
-            "Name Ananya written inside the sliding cover",
+            "Name Priya written inside the sliding cover",
             "claim_pending",
         ),
         (
             "LF-2026-0004",
-            users["security.admin@campus.edu"],
+            users["desk.admin@campus.edu"],
             gcet_id,
             "found",
             "Casio Scientific Calculator with Slide Case",
@@ -404,7 +404,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         # GCET Item 5: Student ID Card
         (
             "LF-2026-0005",
-            users["ananya.student@campus.edu"],
+            users["priya.demo@campus.edu"],
             gcet_id,
             "found",
             "GCET Student ID Card with Red Lanyard",
@@ -421,7 +421,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         # GCET Item 6: Lost Blue boAt Airdopes
         (
             "LF-2026-0006",
-            users["mayank.student@campus.edu"],
+            users["aarav.demo@campus.edu"],
             gcet_id,
             "lost",
             "Navy Blue boAt Airdopes 141 Charging Case",
@@ -438,7 +438,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         # GCET Item 7: Reclaimed Bottle
         (
             "LF-2026-0007",
-            users["rajesh.staff@campus.edu"],
+            users["vikram.staff@campus.edu"],
             gcet_id,
             "found",
             "Matte Black Milton Thermosteel Bottle 1L",
@@ -455,7 +455,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         # GCET Item 8: Lost Keys
         (
             "LF-2026-0008",
-            users["ananya.student@campus.edu"],
+            users["priya.demo@campus.edu"],
             gcet_id,
             "lost",
             "Hostel Room Key Bunch with Leather Keychain",
@@ -531,7 +531,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
                 INSERT INTO item_status_logs (item_id, changed_by, old_status, new_status, note)
                 VALUES (?, ?, 'open', 'claim_pending', 'Claim submitted and queued for verification')
                 """,
-                (item_id, users["ananya.student@campus.edu"]),
+                (item_id, users["priya.demo@campus.edu"]),
             )
         elif status == "reclaimed":
             db.execute(
@@ -539,14 +539,14 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
                 INSERT INTO item_status_logs (item_id, changed_by, old_status, new_status, note)
                 VALUES (?, ?, 'open', 'verified', 'Ownership verified by Campus Security Desk')
                 """,
-                (item_id, users["security.admin@campus.edu"]),
+                (item_id, users["desk.admin@campus.edu"]),
             )
             db.execute(
                 """
                 INSERT INTO item_status_logs (item_id, changed_by, old_status, new_status, note)
                 VALUES (?, ?, 'verified', 'reclaimed', 'Item handed over to verified owner')
                 """,
-                (item_id, users["security.admin@campus.edu"]),
+                (item_id, users["desk.admin@campus.edu"]),
             )
 
     calc_found_id = db.execute(
@@ -562,10 +562,10 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         (
             "CLM-2026-0001",
             calc_found_id,
-            users["ananya.student@campus.edu"],
+            users["priya.demo@campus.edu"],
             "This is my Casio fx-991ES Plus calculator left after Thursday DSA lab.",
-            "My first name 'Ananya' is written inside the sliding cover in blue pen.",
-            "+91-9811223344",
+            "My first name 'Priya' is written inside the sliding cover in blue pen.",
+            "+91-9000010002",
         ),
     )
 
@@ -578,7 +578,7 @@ def seed_demo_data(db: sqlite3.Connection) -> None:
         VALUES (?, ?, ?, ?)
         """,
         (
-            users["mayank.student@campus.edu"],
+            users["aarav.demo@campus.edu"],
             dell_lost_id,
             "High-Confidence Match Found (LF-2026-0002)",
             "A found Dell USB-C Laptop Power Adapter at Central Library matches your lost charger report.",

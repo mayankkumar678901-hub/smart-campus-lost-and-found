@@ -134,10 +134,10 @@ pytest -v
 python run.py
 ```
 
-Open `http://127.0.0.1:5000` in your browser. Demo accounts are automatically seeded on first launch (`AUTO_SEED_DEMO=true`):
-- **Student:** `mayank.student@campus.edu` / `Student@123`
-- **Staff:** `rajesh.staff@campus.edu` / `Staff@123`
-- **Security Admin:** `security.admin@campus.edu` / `Admin@123`
+Open `http://127.0.0.1:5000` in your browser. Sample demo accounts are automatically seeded on first launch (`AUTO_SEED_DEMO=true`):
+- **Demo Student:** `aarav.demo@campus.edu` / `DemoStudent@2026`
+- **Demo Staff:** `vikram.staff@campus.edu` / `DemoStaff@2026`
+- **Demo Security Admin:** `desk.admin@campus.edu` / `DemoAdmin@2026`
 
 ---
 
